@@ -26,7 +26,7 @@ Manuscript and experiments for the risk certification method implemented in
 ```bash
 python3 -m venv venv && ./venv/bin/pip install numpy scipy scikit-learn pandas matplotlib \
     datasets huggingface_hub sentence-transformers httpx
-PYTHON=./venv/bin/python experiments/run_all.sh     # under three hours on 4 CPU cores
+PYTHON=./venv/bin/python experiments/run_all.sh     # about three hours on 4 CPU cores
 ./build.sh                                        # main.pdf and arxiv.tar.gz
 ```
 
