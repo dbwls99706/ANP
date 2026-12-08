@@ -13,6 +13,7 @@
 \usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \usepackage{microtype}
 \usepackage{caption}
+\usepackage{adjustbox}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage{tikz}
@@ -147,6 +148,7 @@ rejects a workflow whose thresholds exceed its certified risk or whose certifica
 
 \begin{table}[t]
 \centering\small
+\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lcccl}
 \toprule
 Method & Valid & Any thresholds & Edit-local & Calibration runs \\
@@ -159,6 +161,7 @@ Charged certificate (\S\ref{sec:sep}) & yes & yes & no & whole workflow \\
 Route-indexed charged certificate (\S\ref{sec:edits}) & yes & yes & yes & affected traffic \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \caption{What each calibration method provides. \emph{Valid}: a finite-sample bound on the
 end-to-end error rate. \emph{Any thresholds}: the bound holds simultaneously for all threshold
 assignments on a grid, so thresholds and targets may be chosen after calibration.

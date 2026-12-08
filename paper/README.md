@@ -6,6 +6,10 @@ Manuscript and experiments for the risk certification method implemented in
 - `main.tex`, `experiments.tex`, `appendix.tex`, `refs.bib` — the paper; `main.pdf` is the built copy.
 - `numbers.tex`, `tables/`, `figures/` — generated from `results/*.json`; do not edit by hand.
 - `build.sh` — builds `main.pdf` and the arXiv source package `arxiv.tar.gz`.
+- `tmlr/` — the anonymous journal submission, derived from the files above: `build.sh` writes
+  `submission.pdf` (TMLR style, no author, runtime or repository named) and `supplementary.zip`
+  (code, data, results and the certification module of the runtime), and fails if either still
+  contains identifying text.
 - `results/` — raw results of every experiment.
 - `experiments/data/` — the answers of the hosted language models as tables (and the CLINC150
   structure they refer to) and the runs of the knowledge-graph agents (`kg_*.npz`), so these
