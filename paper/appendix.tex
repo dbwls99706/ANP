@@ -78,8 +78,9 @@ the training examples of every class with next to no regularisation ($C=1000$).
 \emph{Overconfident replacement}: the poor model with its confidence $p$ sharpened to
 $p^3/(p^3+(1-p)^3)$. \emph{Split} (CLINC150 \texttt{intent[banking]}): the 15-way node is
 replaced by a 3-way node that picks a group of five intents (in alphabetical order) and three
-5-way nodes that pick the intent within the group, trained like the original nodes; the four
-new nodes join the level of the leaf they replace. After each edit we score five ways to
+5-way nodes that pick the intent within the group, trained like the original nodes. The group
+node takes the place of the leaf in its level, and the three within-group nodes form a new,
+fourth level; with modules per level the edited workflow has four thresholds. After each edit we score five ways to
 obtain thresholds. \emph{No repair} keeps the thresholds that the old LC certificate per level
 selects for $\eps$; nodes added by a split take the threshold of the node they replace.
 \emph{From scratch} draws $n'$ fresh labelled runs from all traffic and recalibrates with them
@@ -231,10 +232,18 @@ one module per role, the exact population risk of all $G^M$ assignments
 below the risk at any assignment. This happened in \CoverageCertViolations\ of
 \CoverageCertDraws\ draws for the certificate (at most \CoverageCertWorst\% of the draws of
 one workflow) and in \CoverageRecertViolations\ of \CoverageRecertDraws\ draws for the bound
-issued after an edit, over all edits of \S\ref{sec:exp-edits} and \S\ref{sec:exp-agent} with
-100 and with 1{,}000 fresh labels. The theorems permit a failure in up to $\delta=10\%$ of
-the draws, so both rates are far inside what is guaranteed, and the union over the grid is
-what makes them so small. Corollary~\ref{cor:two-edits} was checked in the same way on \CoverageTwoConfigs\ pairs of successive edits of CLINC150 and MASSIVE (a
+issued after an edit, over all edits of \S\ref{sec:exp-edits}, \S\ref{sec:exp-llm} and
+\S\ref{sec:exp-agent} with 100 and with 1{,}000 fresh labels. The theorems permit a failure in
+up to $\delta=10\%$ of the draws, so both rates are far inside what is guaranteed, and the
+union over the grid is what makes them so small. The certificate of the unedited workflow,
+kept without repair, was compared in the same way with the risk of each edited workflow
+(except the split, which adds nodes). After the comparable replacements and the
+language-model edits it understated that risk in at most \CoverageStaleMaxComparable\% of the
+draws, after the poor model at the CLINC150 leaf in \CoverageStaleCLeafPoor\%, and after the
+poor leaf, the poor middle node and the overconfident middle node of MASSIVE in
+\CoverageStaleMLeafPoor\%, \CoverageStaleMMiddlePoor\% and
+\CoverageStaleMMiddleOverconfident\%. Nothing guarantees an unrepaired certificate, and these
+rates show that it can fail far beyond $\delta$. Corollary~\ref{cor:two-edits} was checked in the same way on \CoverageTwoConfigs\ pairs of successive edits of CLINC150 and MASSIVE (a
 leaf and a node above it, in either order, and two leaves; 500 fresh labels per edit and
 $\delta/5$ per bound): the bound was violated in \CoverageTwoViolations\ of
 \CoverageTwoDraws\ draws. For a single shared threshold fixed in advance and bounded

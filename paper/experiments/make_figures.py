@@ -552,8 +552,12 @@ def numbers():
         stale = cov.get("stale", {})
         for key, x in stale.items():
             name, kind = key.split("|")
-            tag = {"clinc": "C", "massive": "M", "kg_webqsp": "W", "kg_cwq": "Q"}[name]
+            tag = {"clinc": "C", "massive": "M", "clinc_llm_inscope": "L", "kg_webqsp": "W", "kg_cwq": "Q"}[name]
             out[f"CoverageStale{tag}{camel(kind)}"] = pct(x["violation_rate"], 0)
+        comparable = [x["violation_rate"] for key, x in stale.items()
+                      if key.split("|")[1] in ("leaf", "middle", "root", "upgrade", "classifier", "late", "answer")]
+        if comparable:
+            out["CoverageStaleMaxComparable"] = pct(max(comparable), 0)
         two = cov.get("two_edits", {})
         if two:
             out["CoverageTwoConfigs"] = str(len(two))

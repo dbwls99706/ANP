@@ -239,8 +239,8 @@ def check_single(name, draws, grid):
 
 def job(args):
     kind, name, draws, rest = args
-    agent = name.startswith("kg_")
-    rc.set_grid_tail(rx.LLM_TAIL if agent else ())
+    # Language-model workflows and agents use the grid with the extended tail.
+    rc.set_grid_tail(rx.LLM_TAIL if name.startswith(("kg_", "clinc_llm")) else ())
     grid = rc.default_grid()
     pop, _ = rx.population(name)
     modules = rx.groups(name, pop)
@@ -274,6 +274,10 @@ def main():
         jobs += [("recertified", name, a.draws, (label, edit, m_new))
                  for label, edit in edits.items() for m_new in (100, 1000)]
         jobs += [("stale", name, a.draws, (label, edit)) for label, edit in edits.items() if label != "leaf_split"]
+    # The edits of the language-model workflow (one leaf upgraded, one replaced by a classifier).
+    for label, edit in rx.LLM_EDITS["nodes"].items():
+        jobs += [("recertified", "clinc_llm_inscope", a.draws, (label, edit, m_new)) for m_new in (100, 1000)]
+        jobs.append(("stale", "clinc_llm_inscope", a.draws, (label, edit)))
     # Two successive edits: a leaf then the node above it, the reverse, and two leaves.
     jobs += [("two_edits", "clinc", a.draws, pair) for pair in [(3, 1), (1, 3), (3, 4)]]
     jobs += [("two_edits", "massive", a.draws, pair) for pair in [(7, 2), (2, 7)]]
