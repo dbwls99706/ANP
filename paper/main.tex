@@ -12,6 +12,7 @@
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \usepackage{microtype}
+\usepackage{caption}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage{tikz}
@@ -456,22 +457,81 @@ R_{W'}(\tau_g)\ \le\ \CP\bigl(k^{\circ}(g),n,\delta_0/G^{M}\bigr)
 where $M_E$ is the number of modules with a node on some route through $E$.
 \end{theorem}
 \begin{proof}
-Apply Lemma~\ref{lem:charging} to each term of Proposition~\ref{prop:local}. For fixed $g$,
-$k^\circ(g)$ is binomial with $n$ trials and success probability at least the first term;
-$r$ is binomial with success probability $\Prob(T_E)$ and needs no labels; and $k'(g)$ is
-binomial with $m$ trials and success probability at least the conditional risk. The fresh
-term depends on $g$ only through the $M_E$ modules that occur on routes through $E$. A union
-bound over the grid and over the three events concludes.
+Fix $g$ and write $\tau=\tau_g$. By Proposition~\ref{prop:local},
+$R_{W'}(\tau)=A+\Prob(T_E)\,B$ with $A=\Prob(D_W\cap\Comp_W(\tau)\cap T_E^{\,c})$ and
+$B=\Prob(D_{W'}\cap\Comp_{W'}(\tau)\mid T_E)$. The inclusion in the proof of
+Lemma~\ref{lem:charging}, intersected with $T_E^{\,c}$, gives
+$A\le p^\circ:=\Prob\bigl(x\in D_W\setminus T_E,\ c_u(x)\ge\tau_{u(x)}\bigr)$, and the same
+inclusion for $W'$ under $P(\cdot\mid T_E)$ gives
+$B\le p':=\Prob\bigl(x\in D_{W'},\ c_{u'}(x)\ge\tau_{u'(x)}\mid T_E\bigr)$. Since $E$ does not
+depend on the samples, every old run counts towards $k^\circ(g)$ with probability $p^\circ$
+and towards $r$ with probability $\Prob(T_E)$, and every fresh run counts towards $k'(g)$
+with probability $p'$. So $k^\circ(g)\sim\mathrm{Bin}(n,p^\circ)$,
+$r\sim\mathrm{Bin}(n,\Prob(T_E))$, which needs no labels, and
+$k'(g)\sim\mathrm{Bin}(m,p')$. Each of the three statements
+\[
+p^\circ\le\CP\bigl(k^\circ(g),n,\delta_0/G^M\bigr),\qquad
+\Prob(T_E)\le\CP(r,n,\delta_1),\qquad
+p'\le\CP\bigl(k'(g),m,\delta_2/G^{M_E}\bigr)
+\]
+fails with probability at most its level, and where all three hold,
+$R_{W'}(\tau)\le p^\circ+\Prob(T_E)\,p'$ is at most the stated bound. The first statement is
+needed for at most $G^M$ assignments. A fresh run visits only nodes on routes through $E$,
+so $k'(g)$ and $p'$ depend on $g$ through the $M_E$ modules that contain such a node, and
+the third statement is needed for at most $G^{M_E}$ assignments. The second does not depend
+on $g$. A union bound gives the claim.
 \end{proof}
 
 The fresh sample is drawn from the traffic that reaches the edited node, which is what an
 operator can collect cheaply after a change: log the runs through the new node and label
 those. Its bound is multiplied by the traffic share, so a node that handles 9\% of the traffic
-needs roughly one eleventh of the labels for the same contribution to the bound. The theorem
-iterates. After a second edit the remaining routes of every earlier part are kept, and the
-share of the new edit is bounded from the original sample by counting every run whose
-recorded route meets the new edit or an earlier one (Appendix~\ref{app:more} checks this
-numerically).
+needs roughly one eleventh of the labels for the same contribution to the bound.
+
+The theorem iterates, and the evidence of an earlier repair is kept in the same way as that
+of the original sample.
+
+\begin{corollary}[Successive edits]\label{cor:two-edits}
+Let $W_1$ be obtained from $W_0$ by an edit of $E_1$ and $W_2$ from $W_1$ by an edit of $E_2$,
+both chosen independently of the samples, and let $T_1=\{x:\pi_{W_0}(x)\cap E_1\ne\emptyset\}$
+and $T_2=\{x:\pi_{W_1}(x)\cap E_2\ne\emptyset\}$. Given $n$ runs of $W_0$, $m_1$ runs of $W_1$
+drawn i.i.d.\ from $P(\cdot\mid T_1)$ and $m_2$ runs of $W_2$ drawn i.i.d.\ from
+$P(\cdot\mid T_2)$, let $k_0(g)$ be the charged count of the runs of $W_0$ whose route avoids
+$E_1\cup E_2$, $k_1(g)$ that of the runs of $W_1$ whose route avoids $E_2$, and $k_2(g)$ that of
+the runs of $W_2$; let $r_1$ be the number of runs of $W_0$ whose route meets $E_1$ and $r_2$
+the number whose route meets $E_1\cup E_2$. Then with probability at least
+$1-\sum_{i=0}^{4}\delta_i$, simultaneously for all $g$,
+\[
+R_{W_2}(\tau_g)\le\CP\bigl(k_0(g),n,\tfrac{\delta_0}{G^{M}}\bigr)
++\CP(r_1,n,\delta_1)\,\CP\bigl(k_1(g),m_1,\tfrac{\delta_2}{G^{M_1}}\bigr)
++\CP(r_2,n,\delta_3)\,\CP\bigl(k_2(g),m_2,\tfrac{\delta_4}{G^{M_2}}\bigr),
+\]
+where $M_j$ is the number of modules with a node on some route of $W_j$ through $E_j$.
+\end{corollary}
+\begin{proof}
+Every input lies in exactly one of three sets: (a) its route in $W_0$ avoids $E_1\cup E_2$;
+(b) it is in $T_1$ and its route in $W_1$ avoids $E_2$; (c) it is in $T_2$. Indeed, for
+$x\notin T_1$ the routes in $W_0$ and $W_1$ coincide by Proposition~\ref{prop:local}, so such
+an $x$ is in (c) if its route in $W_0$ meets $E_2$ and in (a) otherwise. By the same
+proposition, applied once or twice, the run of an input in (a) is the same in $W_0$ and
+$W_2$, and the run of an input in (b) is the same in $W_1$ and $W_2$. Hence, with the
+inclusion of Lemma~\ref{lem:charging} on each set,
+\[
+R_{W_2}(\tau)\le p_0+\Prob(T_1)\,p_1+\Prob(T_2)\,p_2,
+\]
+where $p_0$ is the probability that an input is in (a), deviates in $W_0$ and its charged
+node commits, $p_1$ the probability under $P(\cdot\mid T_1)$ that the route in $W_1$ avoids
+$E_2$, the run deviates in $W_1$ and its charged node commits, and $p_2$ the probability
+under $P(\cdot\mid T_2)$ that the run deviates in $W_2$ and its charged node commits. The
+counts $k_0(g)$, $k_1(g)$, $k_2(g)$ and $r_1$ are binomial with these probabilities and with
+$\Prob(T_1)$. Finally $T_2$ is contained in the set of inputs whose route in $W_0$ meets
+$E_1\cup E_2$, because outside $T_1$ the route in $W_1$ is the route in $W_0$; so $r_2$ is
+binomial with a success probability of at least $\Prob(T_2)$. The five bounds and the union
+over the grid are as in the proof of Theorem~\ref{thm:recert}.
+\end{proof}
+
+The pattern continues for longer edit histories: each part keeps the routes that avoid all
+later edits, and the share of an edit is bounded by the old runs whose recorded route meets
+it or an earlier edit. Appendix~\ref{app:more} checks the corollary numerically.
 
 \subsection{Node-level footprints}\label{sec:footprint}
 
@@ -541,8 +601,12 @@ raters~\citep{jung2024trust}; selective variants of conformal risk control treat
 model~\citep{xu2025selective}. Multi-stage guarantees have mostly been obtained in two ways.
 One calibrates a single scalar over whole trajectories: KnowNo~\citep{ren2023knowno} scores a
 multi-step plan by its least confident step, and PASC~\citep{kotte2026pasc} an NLP pipeline
-by its largest stage score. This is our LC rule with a single module; it is tight for one
-shared threshold and must be redone when the pipeline changes. The other splits an error
+by its largest stage score; ToolChain-CRC~\citep{opoku2026toolchain} likewise thresholds one
+score of the whole trajectory of a tool-using agent. This is our LC rule with a single module;
+it is tight for one shared threshold and must be redone when the pipeline changes.
+E-valuator~\citep{sadhuka2025evaluator} monitors a trajectory step by step with an e-process
+and controls the rate of false alarms on successful runs, a different guarantee from a bound
+on wrong committed runs. The other splits an error
 budget across components by a union bound, as in TRAQ for retrieval and
 generation~\citep{li2023traq} and in Conformal Cascade for tiers of
 models~\citep{dou2026cascade}; cascades are otherwise tuned for cost without a
