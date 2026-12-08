@@ -457,8 +457,15 @@ the run and the logged confidences.
 
 \paragraph{Retuning and edits.} Selecting thresholds for five targets from 5\% to 25\% on one
 calibration set leaves the LC certificates without a violation in any draw on either
-benchmark; re-running the end-to-end procedures for each target gives simultaneous violation
-rates of \AnyViolWShared\% (shared threshold) and \AnyViolWPareto\% (Pareto testing) on WebQSP.
+benchmark. Re-running the end-to-end procedures for each target gives simultaneous violation
+rates of \AnyViolWShared\% (shared threshold) and \AnyViolWPareto\% (Pareto testing) on
+WebQSP, so here even the nested candidates of the shared threshold come close to $\delta$.
+The shared threshold at $\delta/5$ per listed target stays valid (\AnyViolWListed\% and
+\AnyViolQListed\%) and needs about as much review as the LC certificate per role, which needs
+less at every target on WebQSP (\PosthocWLClevelFifteen\% against \PosthocWListedFifteen\% at
+$\eps=15\%$). On WebQSP Pareto testing needs the least review for each single
+target (\PosthocWParetoTen\% against \PosthocWLClevelTen\% per role at $\eps=10\%$), but not for
+several at once.
 
 For the edits we move one decision to a newer model (\texttt{\LlmUpgrade}) and certify
 $\eps=\AgentEditEps\%$ (Figure~\ref{fig:edits-agent}). On WebQSP the last relation decision is
