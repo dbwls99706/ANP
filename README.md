@@ -140,14 +140,14 @@ From a REST API to a real-time dashboard to an autonomous AI agent — 104 nodes
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) 1.75+
+- [Rust](https://rustup.rs/), latest stable
 - `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (for AI nodes and `anp prompt`)
 
 ### Build & Run
 
 ```bash
 git clone https://github.com/dbwls99706/ANP.git && cd ANP
-cargo build
+cargo install --path crates/anp-cli   # installs the `anp` command
 
 # Hello world
 anp run examples/hello.anp.json
@@ -162,6 +162,9 @@ anp run examples/ai_chatbot.anp.json
 # Autonomous AI agent
 anp run examples/ai_agent.anp.json
 ```
+
+A step-by-step walkthrough of nine demos, with the expected output of every command, is in
+[DEMO_GUIDE_EN.md](DEMO_GUIDE_EN.md) ([한국어](DEMO_GUIDE.md)).
 
 ### Generate from Prompt
 
