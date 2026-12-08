@@ -426,16 +426,20 @@ lets \AgentDefaultRiskW\% errors through on WebQSP while escalating \AgentDefaul
 the runs, and \AgentDefaultRiskQ\% on CWQ. At $\eps=10\%$ on WebQSP the end-to-end methods
 need \RevWSharedTen\% (shared threshold) and \RevWParetoTen\% (Pareto testing) review; the LC
 certificate needs \RevWLClevelTen\% with one module per role, \RevWLCnodeTen\% per node and
-\RevWLCsharedTen\% shared. At $\eps=20\%$ the certificate per role costs nothing
-(\RevWLClevelTwenty\% against \RevWSharedTwenty\% and \RevWParetoTwenty\%), and at
-$\eps=5\%$ it costs three points (\RevWLClevelFive\% against \RevWParetoFive\%). The roles
+\RevWLCsharedTen\% shared. Against the shared threshold the certificate per role costs at
+most two points at any target (\RevWLClevelFive\% against \RevWSharedFive\% at
+$\eps=5\%$, \RevWLClevelTwenty\% against \RevWSharedTwenty\% at $\eps=20\%$); against
+Pareto testing it costs four to nine (\RevWLClevelFive\% against \RevWParetoFive\% at
+$\eps=5\%$, \RevWLClevelTwenty\% against \RevWParetoTwenty\% at $\eps=20\%$). The roles
 differ: on WebQSP \AgentSaturatedWStop\% of the stop decisions and \AgentSaturatedWStart\% of
 the start decisions sit at the storage ceiling of $1-10^{-6}$, against \AgentSaturatedWRel\%
 of the relation choices and \AgentSaturatedWAnswer\% of the answer choices. With
 thresholds optimised on the population, separate thresholds reach $\eps=10\%$ at
 \OracleNodeWTen\% review against \OracleSharedWTen\% for a shared one, a wider gap than in
-the routing workflows, and among the uniform certificates one module per role is the best
-choice at every target on WebQSP. CWQ is the hard case. Its questions combine several conditions, which a single walk
+the routing workflows. Pareto testing, which searches thresholds per node for one target,
+captures part of this gap; the uniform certificates pay for their many thresholds with the
+union over the grid. Among the LC certificates one module per role needs least review at
+every target on WebQSP. CWQ is the hard case. Its questions combine several conditions, which a single walk
 cannot satisfy, and the agent fails on \AgentErrQ\% of them. A 20\% target then costs
 \RevQParetoTwenty\% review end to end and \RevQLClevelTwenty\% with the LC certificate per
 role, and a 5\% target more than nine runs in ten with any method. The certificate does not
@@ -506,9 +510,11 @@ Figure~\ref{fig:edits}.}\label{fig:edits-agent}
 \subsection{Which certificate when}\label{sec:exp-summary}
 
 The experiments suggest a division of labour. For a workflow that is frozen and has one
-target, a shared threshold calibrated end to end is the baseline to beat: it is simple, needs
-the least review in most of our settings, and needs much less than any uniform certificate
-when calibration data are scarce. If several targets are known in advance, testing it at
+target, calibration end to end is the baseline to beat. On the routing workflows a shared
+threshold is simple and needs within a point of the least review at $\eps=5\%$ and $10\%$,
+and much less than any uniform certificate when calibration data are scarce; Pareto testing
+needs less where thresholds per node pay, at the strictest targets and on the agent, whose
+roles differ in kind. If several targets are known in advance, testing it at
 $\delta$ divided by their number keeps the guarantee for all of them, at the cost of about a
 point of review in our experiments and up to \PosthocListedCostMax\ points at the strictest
 target. A certificate is worth
