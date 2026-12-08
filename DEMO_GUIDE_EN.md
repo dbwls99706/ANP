@@ -693,6 +693,8 @@ rm cert.json cert_edited.json tuned.anp.json tuned_edited.anp.json
 - Each piece of added evidence spends some confidence (0.900 → 0.800)
 - Put `anp verify --risk` in CI to stop a graph with lowered thresholds or a changed node from shipping without recertification
 - Trace format: one run per line, `{"steps": [{"node": "scope", "confidence": 0.51, "correct": true}, ...]}`
+- When only the result of a run can be judged (an agent, for instance), leave `correct` out and add `"failed": true` to a failed run → the default `--rule min` works as is
+- Editing a processing node in front of a decision (a transform, say) marks that decision stale too, because it changes what the decision receives
 - The theory and the experiments behind the method are in [`paper/`](paper/README.md)
 
 ---

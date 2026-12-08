@@ -19,7 +19,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::graph::spec::AnpGraph;
+use crate::graph::spec::{AnpGraph, NodeKind};
 
 /// Thresholds a certificate ranges over. Steps of 0.05 up to 0.95, then a
 /// finer tail where confident models concentrate. One more option, "never
@@ -58,6 +58,22 @@ pub enum RiskError {
 pub struct RunTrace {
     /// Decisions in the order they were taken.
     pub steps: Vec<Step>,
+    /// Outcome label: the run ended in a wrong result. For runs that are judged
+    /// by their result only, with no ground truth for the individual decisions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
+}
+
+impl RunTrace {
+    /// Position of the first decision labelled wrong, if any.
+    fn first_error(&self) -> Option<usize> {
+        self.steps.iter().position(|s| !s.correct)
+    }
+
+    /// Whether the run counts as an error when nothing escalates.
+    fn is_error(&self) -> bool {
+        self.failed || self.first_error().is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,10 +97,12 @@ fn yes() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rule {
-    /// The least confident node on the route (ties: the first wrong decision if it
-    /// is among them). Exact when all thresholds are equal.
+    /// The least confident node on the route (ties: the first decision labelled wrong
+    /// if it is among them, else the earliest). Exact when all thresholds are equal.
+    /// Works for runs labelled by their outcome only.
     Min,
-    /// The first wrong decision. Ignores that later nodes may still escalate.
+    /// The first wrong decision. Ignores that later nodes may still escalate, and
+    /// needs a label for every decision.
     FirstError,
 }
 
@@ -291,9 +309,57 @@ fn decision_links(graph: &AnpGraph) -> BTreeMap<String, BTreeMap<String, BTreeSe
     links
 }
 
+/// What a decision node is fed through: the processing nodes between it and the
+/// decisions (or sources) before it, with their configuration, and the edges that
+/// bring data to it and to them. The state a decision receives is computed there,
+/// so a change to any of it changes the runs through the decision.
+fn feed(graph: &AnpGraph, decision: &str) -> String {
+    let nodes: HashMap<&str, &crate::graph::spec::Node> =
+        graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut in_edges: HashMap<&str, Vec<&crate::graph::spec::Edge>> = HashMap::new();
+    for edge in &graph.edges {
+        in_edges
+            .entry(edge.to_node.as_str())
+            .or_default()
+            .push(edge);
+    }
+
+    let mut processors: BTreeMap<&str, String> = BTreeMap::new();
+    let mut wires: BTreeSet<(&str, &str, &str, &str)> = BTreeSet::new();
+    let mut queue = VecDeque::from([decision]);
+    let mut seen = HashSet::new();
+    while let Some(id) = queue.pop_front() {
+        if !seen.insert(id) {
+            continue;
+        }
+        for edge in in_edges.get(id).into_iter().flatten() {
+            wires.insert((
+                &edge.from_node,
+                &edge.from_port,
+                &edge.to_node,
+                &edge.to_port,
+            ));
+            // An earlier decision is fingerprinted on its own; a source or service only
+            // delivers the input.
+            let Some(from) = nodes.get(edge.from_node.as_str()) else {
+                continue;
+            };
+            if is_decision(&from.node_type) || from.kind != NodeKind::Processor {
+                continue;
+            }
+            let mut config = String::new();
+            canonical(&from.config, &mut config);
+            processors.insert(&from.id, format!("{}:{}", from.node_type, config));
+            queue.push_back(&from.id);
+        }
+    }
+    format!("{:?}|{:?}", processors, wires)
+}
+
 /// Fingerprint of every decision node: its configuration without the tunable
-/// thresholds, plus the decision nodes each of its output ports leads to. A
-/// node keeps its fingerprint exactly when the runs through it are unaffected.
+/// thresholds, the decision nodes each of its output ports leads to, and the
+/// processing it is fed through. A node keeps its fingerprint exactly when the
+/// runs through it are unaffected.
 pub fn decision_fingerprints(graph: &AnpGraph) -> BTreeMap<String, String> {
     let links = decision_links(graph);
     let mut result = BTreeMap::new();
@@ -307,6 +373,7 @@ pub fn decision_fingerprints(graph: &AnpGraph) -> BTreeMap<String, String> {
         let mut text = String::new();
         canonical(&config, &mut text);
         text.push_str(&format!("|{:?}", links[&node.id]));
+        text.push_str(&format!("|{}", feed(graph, &node.id)));
         result.insert(node.id.clone(), fnv1a(&text));
     }
     result
@@ -350,7 +417,11 @@ fn nodes_sharing_a_route(graph: &AnpGraph, edited: &HashSet<&str>) -> HashSet<St
 // Building certificates
 // ---------------------------------------------------------------------------
 
-fn validate_traces(traces: &[RunTrace], decisions: &BTreeSet<&str>) -> Result<(), RiskError> {
+fn validate_traces(
+    traces: &[RunTrace],
+    decisions: &BTreeSet<&str>,
+    rule: Rule,
+) -> Result<(), RiskError> {
     if traces.is_empty() {
         return Err(RiskError::NoTraces);
     }
@@ -359,6 +430,14 @@ fn validate_traces(traces: &[RunTrace], decisions: &BTreeSet<&str>) -> Result<()
             return Err(RiskError::BadTrace {
                 index,
                 message: "run has no steps".into(),
+            });
+        }
+        if rule == Rule::FirstError && trace.failed && trace.first_error().is_none() {
+            return Err(RiskError::BadTrace {
+                index,
+                message: "run is labelled by its outcome only; the first_error rule needs \
+                          a label for every decision (use the min rule)"
+                    .into(),
             });
         }
         for step in &trace.steps {
@@ -453,26 +532,28 @@ fn route_stats(
             }
         }
 
-        if let Some(first_error) = trace.steps.iter().position(|s| !s.correct) {
-            let charged = match rule {
-                Rule::FirstError => &trace.steps[first_error],
-                Rule::Min => {
-                    // Ties go to the first wrong decision if it is among the least
-                    // confident, else to the earliest node; they are common when
-                    // confidences saturate at 1.
+        if trace.is_error() {
+            let first_error = trace.first_error();
+            let charged = match (rule, first_error) {
+                (Rule::FirstError, Some(first)) => &trace.steps[first],
+                _ => {
+                    // Ties go to the first wrong decision if one is labelled and it is
+                    // among the least confident, else to the earliest node; they are
+                    // common when confidences saturate at 1.
                     let lowest = trace
                         .steps
                         .iter()
                         .map(|s| s.confidence)
                         .fold(f64::INFINITY, f64::min);
-                    if trace.steps[first_error].confidence == lowest {
-                        &trace.steps[first_error]
-                    } else {
-                        trace
+                    match first_error {
+                        Some(first) if trace.steps[first].confidence == lowest => {
+                            &trace.steps[first]
+                        }
+                        _ => trace
                             .steps
                             .iter()
                             .find(|s| s.confidence == lowest)
-                            .expect("validated: runs are not empty")
+                            .expect("validated: runs are not empty"),
                     }
                 }
             };
@@ -522,7 +603,7 @@ pub fn certify_on_grid(
         return Err(RiskError::NoDecisions);
     }
     let decisions: BTreeSet<&str> = fingerprints.keys().map(String::as_str).collect();
-    validate_traces(traces, &decisions)?;
+    validate_traces(traces, &decisions, rule)?;
     let modules = build_modules(traces, &decisions, granularity);
     let routes = route_stats(traces, &modules, grid, rule);
     Ok(RiskCertificate {
@@ -839,7 +920,7 @@ impl RiskCertificate {
                 return Err(RiskError::UnknownNode(node.clone()));
             }
         }
-        validate_traces(fresh, &decisions)?;
+        validate_traces(fresh, &decisions, self.rule)?;
         let edited_set: HashSet<&str> = edited.iter().map(String::as_str).collect();
         for (index, trace) in fresh.iter().enumerate() {
             if !trace
@@ -1049,6 +1130,7 @@ mod tests {
                     correct,
                 })
                 .collect(),
+            failed: false,
         }
     }
 
@@ -1113,6 +1195,41 @@ mod tests {
         let root = cert.modules.iter().position(|m| m[0] == "root").unwrap();
         assert_eq!(cert.parts[0].errors(leaf_b, top), 10);
         assert_eq!(cert.parts[0].errors(root, top), 0);
+    }
+
+    #[test]
+    fn outcome_labels_charge_the_least_confident_decision() {
+        let g = graph();
+        // Nothing says which decision was wrong, only that the run failed.
+        let judged: RunTrace = serde_json::from_str(
+            r#"{"steps": [{"node": "root", "confidence": 0.9},
+                {"node": "leaf_b", "confidence": 0.6}], "failed": true}"#,
+        )
+        .unwrap();
+        let cert = certify(
+            &g,
+            &vec![judged.clone(); 10],
+            Rule::Min,
+            Granularity::Node,
+            0.1,
+        )
+        .unwrap();
+        let leaf_b = cert.modules.iter().position(|m| m[0] == "leaf_b").unwrap();
+        let root = cert.modules.iter().position(|m| m[0] == "root").unwrap();
+        assert_eq!(cert.parts[0].errors(leaf_b, 0), 10);
+        assert_eq!(cert.parts[0].errors(root, 0), 0);
+
+        // Ties go to the earliest decision, and the label survives a round trip.
+        let mut tied = judged.clone();
+        tied.steps[0].confidence = 0.6;
+        let tied: RunTrace = serde_json::from_str(&serde_json::to_string(&tied).unwrap()).unwrap();
+        let cert = certify(&g, &vec![tied; 10], Rule::Min, Granularity::Node, 0.1).unwrap();
+        assert_eq!(cert.parts[0].errors(root, 0), 10);
+        assert_eq!(cert.parts[0].errors(leaf_b, 0), 0);
+
+        // The first-error rule has no decision to blame.
+        let refused = certify(&g, &[judged], Rule::FirstError, Granularity::Node, 0.1);
+        assert!(matches!(refused, Err(RiskError::BadTrace { index: 0, .. })));
     }
 
     #[test]
@@ -1228,10 +1345,50 @@ mod tests {
         inserted.edges.push(edge("leaf_b", "b", "extra"));
         assert_eq!(cert.stale_nodes(&inserted), vec!["extra", "leaf_b"]);
 
-        // Editing a node that is not a decision, or a sink, leaves the certificate valid.
+        // Editing a node no decision is fed through leaves the certificate valid.
         let mut cosmetic = g.clone();
         cosmetic.nodes[4].config["prefix"] = serde_json::json!("> ");
         assert!(cert.stale_nodes(&cosmetic).is_empty());
+    }
+
+    #[test]
+    fn edits_to_what_a_decision_is_fed_through_make_it_stale() {
+        let g = graph();
+        let cert = certify(&g, &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
+
+        // fmt prepares the input of leaf_a: changing it changes what leaf_a decides on.
+        let mut reworded = g.clone();
+        reworded.nodes[1].config["mappings"] = serde_json::json!({"text": "summary"});
+        assert_eq!(cert.stale_nodes(&reworded), vec!["leaf_a"]);
+
+        // The same holds for a step put in front of a decision ...
+        let mut inserted = g.clone();
+        inserted
+            .nodes
+            .push(node("clean", "sanitize", serde_json::json!({})));
+        inserted.edges.retain(|e| e.to_node != "leaf_b");
+        inserted.edges.push(edge("root", "b", "clean"));
+        inserted.edges.push(edge("clean", "default", "leaf_b"));
+        assert_eq!(cert.stale_nodes(&inserted), vec!["leaf_b"]);
+
+        // ... and for a second input wired into it.
+        let mut context = g.clone();
+        context
+            .nodes
+            .push(node("notes", "memory", serde_json::json!({})));
+        context.edges.push(edge("notes", "default", "leaf_b"));
+        assert_eq!(cert.stale_nodes(&context), vec!["leaf_b"]);
+
+        // Where the input comes from is the deployment's business, not the graph's.
+        let mut served = g.clone();
+        served.nodes.push(Node {
+            kind: NodeKind::Service,
+            ..node("api", "http_server", serde_json::json!({"port": 8080}))
+        });
+        served.edges.push(edge("api", "default", "root"));
+        let cert = certify(&served, &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
+        served.nodes[5].config["port"] = serde_json::json!(9090);
+        assert!(cert.stale_nodes(&served).is_empty());
     }
 
     #[test]

@@ -695,6 +695,8 @@ rm cert.json cert_edited.json tuned.anp.json tuned_edited.anp.json
 - 증거를 덧붙일 때마다 신뢰도가 조금씩 쓰임 (0.900 → 0.800)
 - `anp verify --risk`를 CI에 넣으면 임계값을 낮추거나 노드를 바꾼 그래프가 재인증 없이 배포되는 것을 막을 수 있음
 - 실행 기록 형식: 한 줄에 실행 하나, `{"steps": [{"node": "scope", "confidence": 0.51, "correct": true}, ...]}`
+- 결정마다 정답을 매길 수 없고 결과만 판정할 수 있으면(에이전트 등) `correct`를 빼고 실패한 실행에 `"failed": true`를 붙임 → 기본 규칙 `--rule min`이 그대로 동작
+- 결정 노드 앞의 처리 노드(transform 등)를 고쳐도 그 결정 노드의 인증서는 만료로 표시됨 (결정이 받는 입력이 바뀌므로)
 - 방법의 이론과 실험은 [`paper/`](paper/README.md) 참고
 
 ---
