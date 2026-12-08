@@ -124,6 +124,10 @@ pub struct RiskCertificate {
     pub modules: Vec<Vec<String>>,
     /// Fingerprint of every decision node when its evidence was collected.
     pub fingerprints: BTreeMap<String, String>,
+    /// Some runs were labelled by their outcome. Their errors then depend on the
+    /// processing after the decisions, which the fingerprints include.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outcome_labels: bool,
     pub parts: Vec<Part>,
 }
 
@@ -356,11 +360,61 @@ fn feed(graph: &AnpGraph, decision: &str) -> String {
     format!("{:?}|{:?}", processors, wires)
 }
 
+/// What follows a decision node up to the next decisions: the processing nodes its
+/// output passes through before any other decision, with their configuration, and
+/// the edges out of the decision and out of them. The result of a run that ends
+/// there is computed in these nodes, so whether a run labelled by its outcome fails
+/// depends on them.
+fn tail(graph: &AnpGraph, decision: &str) -> String {
+    let nodes: HashMap<&str, &crate::graph::spec::Node> =
+        graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut out_edges: HashMap<&str, Vec<&crate::graph::spec::Edge>> = HashMap::new();
+    for edge in &graph.edges {
+        out_edges
+            .entry(edge.from_node.as_str())
+            .or_default()
+            .push(edge);
+    }
+
+    let mut reached: BTreeMap<&str, String> = BTreeMap::new();
+    let mut wires: BTreeSet<(&str, &str, &str, &str)> = BTreeSet::new();
+    let mut queue = VecDeque::from([decision]);
+    let mut seen = HashSet::new();
+    while let Some(id) = queue.pop_front() {
+        if !seen.insert(id) {
+            continue;
+        }
+        for edge in out_edges.get(id).into_iter().flatten() {
+            wires.insert((
+                &edge.from_node,
+                &edge.from_port,
+                &edge.to_node,
+                &edge.to_port,
+            ));
+            // A later decision is fingerprinted on its own; a sink only delivers the
+            // result.
+            let Some(to) = nodes.get(edge.to_node.as_str()) else {
+                continue;
+            };
+            if is_decision(&to.node_type) || to.kind != NodeKind::Processor {
+                continue;
+            }
+            let mut config = String::new();
+            canonical(&to.config, &mut config);
+            reached.insert(&to.id, format!("{}:{}", to.node_type, config));
+            queue.push_back(&to.id);
+        }
+    }
+    format!("{:?}|{:?}", reached, wires)
+}
+
 /// Fingerprint of every decision node: its configuration without the tunable
 /// thresholds, the decision nodes each of its output ports leads to, and the
-/// processing it is fed through. A node keeps its fingerprint exactly when the
-/// runs through it are unaffected.
-pub fn decision_fingerprints(graph: &AnpGraph) -> BTreeMap<String, String> {
+/// processing it is fed through. With `outcome_labels`, also the processing that
+/// follows it up to the next decisions, which decides whether a run that ends
+/// there fails. A node keeps its fingerprint exactly when the runs through it are
+/// unaffected.
+pub fn decision_fingerprints(graph: &AnpGraph, outcome_labels: bool) -> BTreeMap<String, String> {
     let links = decision_links(graph);
     let mut result = BTreeMap::new();
     for node in graph.nodes.iter().filter(|n| is_decision(&n.node_type)) {
@@ -374,6 +428,9 @@ pub fn decision_fingerprints(graph: &AnpGraph) -> BTreeMap<String, String> {
         canonical(&config, &mut text);
         text.push_str(&format!("|{:?}", links[&node.id]));
         text.push_str(&format!("|{}", feed(graph, &node.id)));
+        if outcome_labels {
+            text.push_str(&format!("|{}", tail(graph, &node.id)));
+        }
         result.insert(node.id.clone(), fnv1a(&text));
     }
     result
@@ -598,7 +655,8 @@ pub fn certify_on_grid(
     if !(delta > 0.0 && delta < 1.0) {
         return Err(RiskError::BadDelta);
     }
-    let fingerprints = decision_fingerprints(graph);
+    let outcome_labels = traces.iter().any(|t| t.failed);
+    let fingerprints = decision_fingerprints(graph, outcome_labels);
     if fingerprints.is_empty() {
         return Err(RiskError::NoDecisions);
     }
@@ -621,6 +679,7 @@ pub fn certify_on_grid(
         }],
         modules,
         fingerprints,
+        outcome_labels,
     })
 }
 
@@ -804,7 +863,7 @@ impl RiskCertificate {
 
     /// Decision nodes whose fingerprint differs from the one recorded with their evidence.
     pub fn stale_nodes(&self, graph: &AnpGraph) -> Vec<String> {
-        let current = decision_fingerprints(graph);
+        let current = decision_fingerprints(graph, self.outcome_labels);
         let mut stale: Vec<String> = current
             .iter()
             .filter(|(id, fp)| self.fingerprints.get(*id) != Some(*fp))
@@ -913,7 +972,18 @@ impl RiskCertificate {
         if !(delta > 0.0 && delta < 1.0) {
             return Err(RiskError::BadDelta);
         }
-        let fingerprints = decision_fingerprints(graph);
+        // Old and fresh runs must count the same events as errors.
+        if !self.outcome_labels {
+            if let Some(index) = fresh.iter().position(|t| t.failed) {
+                return Err(RiskError::BadTrace {
+                    index,
+                    message: "run is labelled by its outcome, but the certificate was issued \
+                              from runs labelled per decision; label the fresh runs the same way"
+                        .into(),
+                });
+            }
+        }
+        let fingerprints = decision_fingerprints(graph, self.outcome_labels);
         let decisions: BTreeSet<&str> = fingerprints.keys().map(String::as_str).collect();
         for node in edited {
             if !decisions.contains(node.as_str()) {
@@ -1005,6 +1075,7 @@ impl RiskCertificate {
             grid: self.grid.clone(),
             modules,
             fingerprints: merged,
+            outcome_labels: self.outcome_labels,
             parts,
         })
     }
@@ -1389,6 +1460,63 @@ mod tests {
         let cert = certify(&served, &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
         served.nodes[5].config["port"] = serde_json::json!(9090);
         assert!(cert.stale_nodes(&served).is_empty());
+    }
+
+    #[test]
+    fn outcome_labels_make_the_processing_after_a_decision_part_of_it() {
+        let mut g = graph();
+        g.nodes[4].kind = NodeKind::Sink;
+        g.nodes.push(node(
+            "answer",
+            "template",
+            serde_json::json!({"template": "{{a}}"}),
+        ));
+        g.edges.retain(|e| e.from_node != "leaf_a");
+        g.edges.push(edge("leaf_a", "a", "answer"));
+        g.edges.push(edge("answer", "default", "sink"));
+        let mut reworded = g.clone();
+        reworded.nodes[5].config["template"] = serde_json::json!("Answer: {{a}}");
+        let mut cosmetic = g.clone();
+        cosmetic.nodes[4].config["prefix"] = serde_json::json!("> ");
+
+        // With a label per decision, what happens after the last decision cannot
+        // change which runs are errors.
+        let by_route = certify(&g, &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
+        assert!(!by_route.outcome_labels);
+        assert!(by_route.stale_nodes(&reworded).is_empty());
+
+        // Judged by its result, a run through leaf_a can now fail where it passed.
+        let mut judged = traces();
+        for t in judged
+            .iter_mut()
+            .filter(|t| t.steps.iter().any(|s| !s.correct))
+        {
+            t.failed = true;
+            for step in &mut t.steps {
+                step.correct = true;
+            }
+        }
+        let by_outcome = certify(&g, &judged, Rule::Min, Granularity::Node, 0.1).unwrap();
+        assert!(by_outcome.outcome_labels);
+        assert_eq!(by_outcome.stale_nodes(&reworded), vec!["leaf_a"]);
+        // The sink only delivers the result.
+        assert!(by_outcome.stale_nodes(&cosmetic).is_empty());
+        let stored: RiskCertificate =
+            serde_json::from_str(&serde_json::to_string(&by_outcome).unwrap()).unwrap();
+        assert_eq!(stored.stale_nodes(&reworded), vec!["leaf_a"]);
+
+        // Old and fresh runs must be labelled alike.
+        let fresh = vec![RunTrace {
+            failed: true,
+            ..run(&[("root", 0.95, true), ("leaf_a", 0.9, true)])
+        }];
+        let mixed = by_route.recertify(&reworded, &fresh, &["leaf_a".to_string()], 0.05);
+        assert!(matches!(mixed, Err(RiskError::BadTrace { index: 0, .. })));
+        let next = by_outcome
+            .recertify(&reworded, &fresh, &["leaf_a".to_string()], 0.05)
+            .unwrap();
+        assert!(next.outcome_labels);
+        assert!(next.stale_nodes(&reworded).is_empty());
     }
 
     #[test]

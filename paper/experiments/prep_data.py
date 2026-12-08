@@ -59,7 +59,10 @@ def tenth(y, seed=0):
 
 
 def fit_weak(x, y):
-    """The poor replacement: little data, next to no regularisation, hence overconfident."""
+    """The poor replacement: a tenth of the data and next to no regularisation. How well its
+    confidences are calibrated varies by node (overconfident at the MASSIVE nodes we edit,
+    underconfident at the CLINC150 banking leaf); the "+sharp" variant of run_experiments.load
+    sharpens its confidences."""
     sub = tenth(y)
     return fit(x[sub], y[sub], c=1000.0)
 

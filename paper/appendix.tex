@@ -74,8 +74,9 @@ heuristic; the rest certifies with LC charging anchored at it.
 \texttt{scenario[de]} (middle) of MASSIVE. An edit does one of four things to the node.
 \emph{Replacement}: its model is replaced by the alternative model above. \emph{Poor
 replacement}: by a model of the same family as the alternative, fitted on a random tenth of
-the training examples of every class with next to no regularisation ($C=1000$).
-\emph{Overconfident replacement}: the poor model with its confidence $p$ sharpened to
+the training examples of every class with next to no regularisation ($C=1000$). On the
+inputs routed to it correctly, its confidences are on average above its accuracy at the
+MASSIVE nodes and below it at the CLINC150 leaf. \emph{Overconfident replacement}: the poor model with its confidence $p$ sharpened to
 $p^3/(p^3+(1-p)^3)$. \emph{Split} (CLINC150 \texttt{intent[banking]}): the 15-way node is
 replaced by a 3-way node that picks a group of five intents (in alphabetical order) and three
 5-way nodes that pick the intent within the group, trained like the original nodes. The group

@@ -66,7 +66,8 @@ replaced, \EditM\ such labels restore a 5\% certificate with one shared module a
 \EditLocalClinc\% and \EditLocalMassive\% review, against \EditScratchClinc\% and
 \EditScratchMassive\% for a shared threshold recalibrated from as many labels; the advantage
 fades with a few hundred labels and for edits of busy nodes. The labels are needed: replacing a node by a poor or overconfident
-model broke the thresholds in force. The certificate uses only the outcome of each run, so it
+model broke the thresholds in force in three of four such edits, and nothing in the old sample
+tells which. The certificate uses only the outcome of each run, so it
 applies to a tool-using knowledge-graph agent without labels for its steps, and on a
 language-model workflow it reports when no threshold is safe. Every certified method kept its
 violation rate below the nominal level. Uniformity costs a margin of order
@@ -403,8 +404,10 @@ labels.) \emph{(ii) One bound, not $M$.} Because each run is charged once, the p
 pool into a single binomial count. Bounding the $M$ curves separately, each at level
 $\delta/(MG)$, and adding the bounds is also valid as long as every run adds at most one to the
 curve of each module, which holds for TF with one module per node; it pays $M$ confidence
-margins instead of one. With several nodes per module a TF run can add two to one curve, and the
-separate bounds are not valid. \emph{(iii) The price of uniformity.} The union over the grid
+margins instead of one. When an oracle route can contain two nodes of one module, as with a single
+shared module, a TF run can add two to one curve and the separate bounds are not valid;
+modules per level of a layered workflow, whose routes visit each level at most once, still
+satisfy the condition. \emph{(iii) The price of uniformity.} The union over the grid
 enters through $\ln(G^M/\delta)=M\ln G+\ln\frac1\delta$. With no observed errors the bound is about
 $(M\ln G+\ln\frac1\delta)/n$; at a target $\eps$ the bound exceeds the empirical charged mass by
 about $\sqrt{2\eps(M\ln G+\ln\frac1\delta)/n}$, which is the margin that matters in practice. Tying
@@ -547,8 +550,8 @@ split applies to the exact error indicator of each run, which depends only on th
 the nodes on its route; this gives an edit-local version of the end-to-end uniform bound, at
 the same union over the grid, provided the confidences and outcomes of all old runs are kept.
 What the charged form adds is that the stored evidence is $M$ integer curves per route instead
-of the runs themselves, and that thresholds are then chosen by an exact knapsack instead of a
-search over the product grid.
+of the runs themselves, and that a certificate from one sample is optimised exactly, as a
+knapsack; a repaired one is optimised greedily, like the end-to-end bound.
 
 \paragraph{Choosing the edit after looking.} The theorem fixes $E$ in advance. If $E$ is
 chosen from a family $\mathcal E$ of candidate edits fixed in advance, possibly after inspecting
@@ -642,12 +645,15 @@ writes them back into the graph. Each decision node is fingerprinted by its conf
 without the thresholds, the decision nodes its ports lead to, and the processing nodes and
 connections through which it receives its input, back to the previous decisions: a change to a
 prompt template or a retrieval step changes the state the decision receives (A2), and so the
-runs through it. \texttt{anp verify -{}-risk} then fails a graph (i) whose thresholds, rounded
+runs through it. When runs are labelled by their outcome, the fingerprint also covers the
+processing after the node, up to the next decisions, since whether a run fails is decided
+there; old and fresh runs must then be labelled the same way. \texttt{anp verify -{}-risk}
+then fails a graph (i) whose thresholds, rounded
 down to the grid, have a certified bound above $\eps$, or (ii) in which a decision node's
 fingerprint differs from the certificate's, naming the nodes whose traffic must be relabelled;
 \texttt{anp certify -{}-fresh} performs the repair of Theorem~\ref{thm:recert}. Raising a
-threshold never invalidates the certificate, and neither does an edit to a node that feeds no
-decision, such as a sink. A model behind an unchanged configuration, such as a hosted model
+threshold never invalidates the certificate, and neither does an edit to a sink, which only
+delivers the result, or, with a label per decision, to any other node that feeds no decision. A model behind an unchanged configuration, such as a hosted model
 behind an alias, can still change silently; the fingerprint cannot see that. The implementation
 is independent of the Python code used for the experiments and is tested against it on real
 traces.

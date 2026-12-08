@@ -259,7 +259,8 @@ whole grid, the unrepaired certificate understates the risk of the overconfident
 \CoverageStaleMMiddleOverconfident\% of draws (Appendix~\ref{app:more}). The old sample cannot
 tell these edits from the harmless ones, since the new behaviour of the edited node is not in
 it; only labelled runs through the node can. Where the old thresholds do survive, they need
-less review than any repair; what the repair buys is the knowledge that they survive.
+less review than any repair from 100 fresh labels, though not always than one from several
+hundred; what the repair buys is the knowledge that they survive.
 
 \paragraph{How many labels.} A uniform certificate recalibrated from scratch is the
 like-for-like alternative to the repair, and it needs far more labels: with $n'=100$ the LC
@@ -269,8 +270,8 @@ certificate per level escalates every run, and with $n'=1{,}000$ it still needs
 single target is a shared threshold recalibrated from scratch, and against it the outcome
 depends on the label budget and on the traffic through the edited node
 (Figure~\ref{fig:edits}). With $n'=100$ the edit-local certificate with one shared module needs
-between \EditGainHundredMin\ and \EditGainHundredMax\ points less review for every edit of a
-node with at most a quarter of the traffic: \EditCLeafLocalSharedHundred\% against
+between \EditGainHundredMin\ and \EditGainHundredMax\ points less review for every edit of
+CLINC150 and MASSIVE whose node carries at most a quarter of the traffic: \EditCLeafLocalSharedHundred\% against
 \EditCLeafScratchSharedHundred\% for the CLINC150 leaf, \EditMLeafLocalSharedHundred\% against
 \EditMLeafScratchSharedHundred\% for the MASSIVE leaf, and \EditCLeafSplitLocalSharedHundred\%
 against \EditCLeafSplitScratchSharedHundred\% for the split, which adds three nodes. By
@@ -287,9 +288,11 @@ target in any edit or at any $n'$; the shared threshold from scratch reached a v
 of \EditMaxViolScratch\%, within its guarantee for the single target.
 
 If all calibration inputs and labels were kept, re-running them through the edited workflow
-and recalibrating a shared threshold needs the least review of all (dotted line;
-\EditCLeafRerunSharedThousand\% for the CLINC150 leaf). That requires storing the raw inputs,
-and the result is again a certificate for one target. The edit-local certificate needs only
+and recalibrating a shared threshold needs less review than any method in the figure (dotted
+line; \EditCLeafRerunSharedThousand\% for the CLINC150 leaf), and re-running Pareto testing
+needs less still on most edits (\EditLClassifierRerunParetoThousand\% against
+\EditLClassifierRerunSharedThousand\% after the classifier edit of \S\ref{sec:exp-llm}).
+That requires storing the raw inputs, and the result is again a certificate for one target. The edit-local certificate needs only
 the stored counts.
 
 \subsection{A hosted language model}\label{sec:exp-llm}
@@ -515,7 +518,8 @@ kind. Keeping the counts per route lets an edit be repaired with labels from the
 touches. This pays most for edits of nodes with little traffic and small label budgets; with
 several hundred fresh labels, a new end-to-end calibration for one target needs as little
 review. Labels after an edit are not optional: a poor or overconfident replacement broke the
-old thresholds, and nothing but labelled runs through the edited node revealed it. For an
+old thresholds in three of four cases, and nothing but labelled runs through the edited node
+revealed which. For an
 agent, whose steps have no labels of their own, least-confident charging with one module per
 role needs the outcome of each run and nothing else. In all cases the certificate should be
 allowed to refuse: on LLM-3 the correct answer to ``which thresholds give 5\% error?'' is that
