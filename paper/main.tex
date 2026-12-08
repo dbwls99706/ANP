@@ -51,26 +51,28 @@ Separable, Route-Indexed Calibration for Decision Workflows}
 A decision workflow is a program whose branches are taken by learned models: each decision
 node commits to a choice when its confidence clears a threshold and escalates to a human
 otherwise. Operators want the rate of wrong, unescalated runs below a target with little
-human review, and they keep editing the workflow. Distribution-free risk control is usually
-run for one target on one frozen workflow, so a new target or model sends everything back
-to calibration. We study certificates that survive such changes. First, any
-threshold-independent rule that \emph{charges} each erroneous run to one node on its route
-bounds the end-to-end risk by a sum of per-node terms; the bound holds uniformly over a grid
-of thresholds, and a separable surrogate of the review rate is minimised exactly as a
-knapsack. Charging the least confident node is exact for shared thresholds, whereas charging
-the first wrong decision overstates the risk by factors of \FdOverstateMax\ and
-\FdOverstateMin\ on two real workflows, because downstream nodes escalate misrouted inputs.
-Second, an edit changes only the runs through the edited node, so a certificate indexed by
-route is repaired with labels from the affected traffic: after replacing one leaf model,
-\EditM\ fresh labels restore a 5\% certificate at \EditLocalClinc\% and \EditLocalMassive\%
-review, where recalibration from scratch escalates over nine inputs in ten. A zero-shot
-language-model workflow whose default threshold lets \LlmDefaultRiskT\% errors through
-reaches a 5\% target only by escalating every run, and certifies it at \RevGLClevelFive\%
-review with in-context examples. On a knowledge-graph agent labelled by the outcome of
-its run only, the certificate stays within three points of end-to-end calibration, while
-first-error charging overstates the risk \FdRatioWTen-fold. Uniform validity costs a margin
-of order $M\ln G/n$ for $M$ thresholds on a grid of size $G$. The method is implemented in an
-open-source runtime that checks certificates statically.
+human review, and they keep retuning and editing the workflow. Distribution-free risk control
+is usually run for one target on one frozen workflow. We study certificates that stay valid
+under such changes. First, any threshold-independent rule that \emph{charges} each erroneous
+run to one node on its route bounds the end-to-end risk by a sum of per-node terms; one
+Clopper--Pearson bound then holds uniformly over a grid of thresholds, and a separable
+surrogate of the review rate is minimised exactly as a knapsack. Charging the least
+confident node is exact for shared thresholds, whereas charging the first wrong decision
+overstates the risk by factors of \FdOverstateMax\ and \FdOverstateMin\ at a 5\% target on
+two routing workflows, because downstream nodes escalate misrouted inputs. Second, an edit
+changes only the runs through the edited node, so a certificate that stores its counts per
+route is repaired with fresh labels from the affected traffic alone. After one leaf model is
+replaced, \EditM\ such labels restore a 5\% certificate with one shared module at
+\EditLocalClinc\% and \EditLocalMassive\% review, against \EditScratchClinc\% and
+\EditScratchMassive\% for a shared threshold recalibrated from as many labels; the advantage
+fades with a few hundred labels and for edits of busy nodes. The labels are needed: replacing a node by a poor or overconfident
+model broke the thresholds in force. The certificate uses only the outcome of each run, so it
+applies to a tool-using knowledge-graph agent without labels for its steps, and on a
+language-model workflow it reports when no threshold is safe. Every certified method kept its
+violation rate below the nominal level. Uniformity costs a margin of order
+$\sqrt{\eps M\ln G/n}$ for $M$ thresholds on a grid of size $G$, which at a few thousand
+calibration runs is a few points of review against end-to-end calibration for one target.
+The method is implemented in an open-source runtime that checks certificates statically.
 \end{abstract}
 
 \section{Introduction}
@@ -138,10 +140,14 @@ fresh labels only on traffic through the edit (Theorem~\ref{thm:recert}).
 from public intent-classification data (12 and 21 decision nodes; 8{,}600 and 20{,}028
 held-out inputs), on the same task driven by a hosted language model, on a tool-using
 knowledge-graph agent (WebQSP and CWQ) whose runs are labelled by outcome only, and on
-synthetic chains, we measure validity exactly, the cost of uniformity and of fine-grained thresholds,
-and the label savings of edit-local recertification. Per-node selective calibration, the
-common practice, exceeds the target in virtually every draw on one workflow; all certified
-methods hold.
+synthetic chains, we measure validity exactly, the cost of uniformity and of fine-grained
+thresholds, and when edit-local repair saves labels. All certified methods hold their
+guarantee. Per-node selective calibration, with the end-to-end target as every node's
+target, has none: it exceeds the target in \ViolCPerNodeTen\% of draws on CLINC150 at
+$\eps=10\%$ and is needlessly cautious at small targets. For a frozen workflow with one
+target, a shared threshold calibrated end to end needs the least review; edit-local repair
+saves labels for edits of nodes with little traffic, and edits that make a node worse show
+that some repair is needed.
 \item \textbf{A static check} (\S\ref{sec:impl}). The methods are implemented in \anp, an
 open-source graph workflow runtime, as a \texttt{certify} command and a verification pass that
 rejects a workflow whose thresholds exceed its certified risk or whose certificate is stale.
@@ -166,9 +172,11 @@ Route-indexed charged certificate (\S\ref{sec:edits}) & yes & yes & yes & affect
 \caption{What each calibration method provides. \emph{Valid}: a finite-sample bound on the
 end-to-end error rate. \emph{Any thresholds}: the bound holds simultaneously for all threshold
 assignments on a grid, so thresholds and targets may be chosen after calibration.
-\emph{Edit-local}: after a node is edited, only the traffic through it is labelled again.
-The fourth row is the uniform-bound route of \citet[\S2.5]{angelopoulos2021ltt} on the product
-grid of per-node thresholds; the last two rows are ours.}
+\emph{Edit-local}: after a node is edited, only the traffic through it is labelled again,
+and the certificate is the only record kept of the old sample. The fourth row is the
+uniform-bound route of \citet[\S2.5]{angelopoulos2021ltt} on the product grid of per-node
+thresholds; it becomes edit-local if all old runs are kept (\S\ref{sec:edits}). The last two
+rows are ours.}
 \label{tab:properties}
 \end{table}
 
@@ -210,10 +218,11 @@ confident node counts it only then, which is exact when all thresholds are equal
 \end{figure}
 
 Table~\ref{tab:properties} places these properties next to existing methods. We also state
-plainly what the results do not show. Uniform certificates are not free: with enough
-calibration data and a single fixed target, end-to-end
-calibration~\citep{angelopoulos2021ltt,laufer2022pareto} escalates a few points less than a
-certificate that remains valid under retuning. A certificate cannot repair a model: the
+plainly what the results do not show. Uniform certificates are not free: for a single fixed
+target, a shared threshold calibrated end to end~\citep{angelopoulos2021ltt} escalates a few
+points less than a certificate that remains valid under retuning when a few thousand
+calibration runs are available, and more than that when they are few. Edit-local repair saves
+labels mainly for nodes that see little traffic. A certificate cannot repair a model: the
 token probabilities of a zero-shot language model are close to uninformative at one of our
 nodes, and there the honest outcome is a refusal. And the guarantees are for i.i.d.\
 traffic (\S\ref{sec:limits}).
@@ -783,7 +792,8 @@ the systems themselves are edited continuously. We showed that two structural fa
 guarantees more durable: errors can be charged to single nodes so that the risk bound
 separates across thresholds, and an edit is confined to the traffic that passes through it.
 Together they give certificates that remain valid when thresholds are retuned and that can be
-repaired locally when a node changes, at a statistical price we quantified. The negative
+repaired locally when a node changes, at a statistical price we quantified; for one fixed
+target on a frozen workflow, end-to-end calibration remains the cheaper choice. The negative
 results are as useful as the positive ones: blaming the first error, the intuitive way to
 compose stage-wise guarantees, can misjudge routing workflows, because what goes wrong
 upstream is often caught downstream.

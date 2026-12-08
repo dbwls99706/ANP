@@ -205,51 +205,85 @@ coverage with the review gap of \S\ref{sec:exp-main} at every target.
 \begin{figure}[tp]
 \centering
 \includegraphics[width=\linewidth]{figures/edits.pdf}
-\caption{Review needed to certify $\eps=5\%$ after replacing the model of one node (in
-parentheses: its share of the traffic), as a
-function of the number $m$ of fresh labelled runs (\EditTrials\ draws per point). \emph{From
-scratch} labels $m$ runs of all traffic and recalibrates with them alone. \emph{Edit-local}
-(Theorem~\ref{thm:recert}) keeps the old certificate for the routes that avoid the node and
-labels $m$ runs of the traffic through it. The dotted line recalibrates on all stored inputs
-re-run through the edited workflow, which assumes they were kept. Bottom row: the
-language-model workflow of \S\ref{sec:exp-llm}.}\label{fig:edits}
+\caption{Review needed to restore a certificate at $\eps=5\%$ after an edit of one node (in
+parentheses: its share of the traffic), as a function of the number $n'$ of fresh labelled
+runs (\EditTrials\ draws per point). \emph{From scratch} labels $n'$ runs of all traffic and
+recalibrates with them alone. \emph{Edit-local} (Theorem~\ref{thm:recert}) keeps the old
+certificate for the routes that avoid the node and labels $n'$ runs of the traffic through
+it. The dotted line recalibrates a shared threshold on all stored inputs re-run through the
+edited workflow plus $n'=1{,}000$ fresh runs, which assumes the inputs were kept. Last panel:
+the language-model workflow of \S\ref{sec:exp-llm}. Figure~\ref{fig:edits-all} in the
+appendix shows every edit.}\label{fig:edits}
 \end{figure}
 
-We replace the model of one node by a model from a different family and ask how many fresh
-labels are needed to certify the edited workflow at $\eps=5\%$ (Figure~\ref{fig:edits}). The
-old certificate was issued from $n$ runs of the unedited workflow. We first confirmed
-Proposition~\ref{prop:local} on the populations: for each edit, the runs that avoid the
-edited node have identical routes, confidences and deviation status before and after
-(MASSIVE has no alternative language model, so its root is not edited).
+\begin{table}[tp]
+\centering\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\input{tables/edits}
+\caption{Edits at $\eps=5\%$ (\EditTrials\ draws). \emph{Error}: error rate of the workflow
+without abstention, before and after the edit. \emph{No repair}: the thresholds of the old LC
+certificate per level kept on the edited workflow, with their mean population risk and
+violation rate. Then the review (\%) needed with $n'$ fresh labelled runs by a shared
+threshold recalibrated from scratch and by the edit-local certificate with one shared module
+or one module per level, and the largest violation rate of any edit-local certificate over
+all $n'$.}\label{tab:edits}
+\end{table}
 
-For a leaf (\EditShareCLeaf\% of the traffic on CLINC150, \EditShareMLeaf\% on MASSIVE) the
-edit-local certificate needs \EditCLeafLocalHundred\% and \EditMLeafLocalHundred\% review with
-$m=100$ fresh labels, and \EditCLeafLocalThousand\% and \EditMLeafLocalThousand\% with
-$m=1{,}000$; recalibrating on all stored inputs gives \EditCLeafRerunThousand\% and
-\EditMLeafRerunThousand\%. From scratch, 100 labels certify next to nothing: Pareto testing
-escalates \EditCLeafScratchHundred\% and \EditMLeafScratchHundred\% of inputs and the LC
-certificate everything. With $m=1{,}000$ the from-scratch methods reach
-\EditCLeafScratchLCThousand\% and \EditMLeafScratchLCThousand\% (LC per level) and
-\EditCLeafScratchThousand\% and \EditMLeafScratchThousand\% (Pareto testing), still short of
-the edit-local certificate at the same $m$; on CLINC150 that is about what the edit-local
-certificate achieves with a tenth of the labels.
+We edit one node at a time and ask two questions: do the thresholds in force survive the edit,
+and how many fresh labels restore a certificate at $\eps=5\%$? Table~\ref{tab:edits} lists
+the edits, and Appendix~\ref{app:details} describes them. Some replace the model of a leaf, a
+middle node or the root by a comparable model of another family. Others replace a leaf or a
+middle node by a poor model trained on a tenth of the data, once with its confidences
+sharpened so that it is also overconfident. One splits a CLINC150 leaf into a subtree of four
+decision nodes on two levels. The old certificate was issued from $n$ runs of the unedited
+workflow. We first confirmed Proposition~\ref{prop:local} on the populations: for every edit,
+the runs that avoid the edited node have identical routes, confidences and deviation status
+before and after (MASSIVE has no alternative language model, so its root is not edited).
 
-For a middle node the picture depends on its traffic share. A \texttt{scenario} node of
-MASSIVE (\EditShareMMiddle\% of the traffic) is repaired locally with 100 labels at
-\EditMMiddleLocalHundred\% review, and with 1{,}000 at \EditMMiddleLocalThousand\% against
-\EditMMiddleScratchLCThousand\% from scratch. The \texttt{domain} node of CLINC150 carries
-\EditShareCMiddle\% of the traffic, which leaves little to reuse: the edit-local certificate
-is then slightly worse than recalibration from scratch (\EditCMiddleLocalThousand\% against
-\EditCMiddleScratchLCThousand\% at $m=1{,}000$), because it splits $\delta$ three ways.
-Editing the root touches every run and locality buys nothing (\EditCRootLocalThousand\% against
-\EditCRootScratchLCThousand\%). The benefit of locality is thus proportional to the traffic
-the edit leaves alone. Across all edits and sample sizes no edit-local certificate violated
-its target (largest violation rate \EditMaxViolLocal\%).
+\paragraph{Labels are needed.} The comparable replacements change the error rate of the
+workflow by less than a point, and the thresholds that the old certificate selected keep the
+risk below 5\% in every draw. So does the poor model at a CLINC150 leaf, which sees
+\EditShareCLeafPoor\% of the traffic. On MASSIVE the poor and overconfident replacements break
+them: kept unchanged, the old thresholds exceed the target in \EditStaleViolMLeafPoor\% of
+draws after the poor leaf, in \EditStaleViolMMiddlePoor\% after the poor middle node and in
+\EditStaleViolMMiddleOverconfident\% after the overconfident one, whose mean risk is
+\EditStaleRiskMMiddleOverconfident\%. The same holds for the certificate itself: over the
+whole grid, the unrepaired certificate understates the risk of the overconfident edit in
+\CoverageStaleMMiddleOverconfident\% of draws (Appendix~\ref{app:more}). The old sample cannot
+tell these edits from the harmless ones, since the new behaviour of the edited node is not in
+it; only labelled runs through the node can. Where the old thresholds do survive, they need
+less review than any repair; what the repair buys is the knowledge that they survive.
 
-If all calibration inputs and labels were retained, re-running them through the edited
-workflow and recalibrating is at least as good (dotted line); that option requires storing
-raw inputs, and each such recalibration is a new certificate for a single configuration. The
-edit-local certificate needs only the stored counts.
+\paragraph{How many labels.} A uniform certificate recalibrated from scratch is the
+like-for-like alternative to the repair, and it needs far more labels: with $n'=100$ the LC
+certificate per level escalates every run, and with $n'=1{,}000$ it still needs
+\EditCLeafScratchLCThousand\% review after the CLINC150 leaf edit, against
+\EditCLeafLocalThousand\% edit-local with the same modules. The cheapest certificate for the
+single target is a shared threshold recalibrated from scratch, and against it the outcome
+depends on the label budget and on the traffic through the edited node
+(Figure~\ref{fig:edits}). With $n'=100$ the edit-local certificate with one shared module needs
+between \EditGainHundredMin\ and \EditGainHundredMax\ points less review for every edit of a
+node with at most a quarter of the traffic: \EditCLeafLocalSharedHundred\% against
+\EditCLeafScratchSharedHundred\% for the CLINC150 leaf, \EditMLeafLocalSharedHundred\% against
+\EditMLeafScratchSharedHundred\% for the MASSIVE leaf, and \EditCLeafSplitLocalSharedHundred\%
+against \EditCLeafSplitScratchSharedHundred\% for the split, which adds three nodes. By
+$n'=500$ the two are close, and with $n'=1{,}000$ the shared threshold from scratch needs
+\EditLagThousandMin\ to \EditLagThousandMax\ points less. The \texttt{domain} and
+\texttt{scope} nodes of CLINC150 carry \EditShareCMiddle\% and \EditShareCRoot\% of the
+traffic, which leaves little to reuse, and there the edit-local certificate needs more review
+than the shared threshold from scratch at every $n'$ (\EditCMiddleLocalSharedThousand\%
+against \EditCMiddleScratchSharedThousand\% and \EditCRootLocalSharedThousand\% against
+\EditCRootScratchSharedThousand\% at $n'=1{,}000$): the fresh part of its bound is paid at
+level $\delta/3$ from $n'$ runs and weighted by a traffic share close to one. One module per
+level costs more than one shared module in every edit. No edit-local certificate violated its
+target in any edit or at any $n'$; the shared threshold from scratch reached a violation rate
+of \EditMaxViolScratch\%, within its guarantee for the single target.
+
+If all calibration inputs and labels were kept, re-running them through the edited workflow
+and recalibrating a shared threshold needs the least review of all (dotted line;
+\EditCLeafRerunSharedThousand\% for the CLINC150 leaf). That requires storing the raw inputs,
+and the result is again a certificate for one target. The edit-local certificate needs only
+the stored counts.
 
 \subsection{A hosted language model}\label{sec:exp-llm}
 
@@ -323,19 +357,21 @@ targets the largest violation rate of a certified method is \MaxViolCertifiedLlm
 \MaxViolUniformLlm\% for the uniform certificates.
 
 \paragraph{Edits.} We edit LLM-2 in two ways that are routine in practice
-(Figure~\ref{fig:edits}, bottom row). The model of one leaf is upgraded to a newer language
+(Figure~\ref{fig:edits}, last panel). The model of one leaf is upgraded to a newer language
 model (\texttt{\LlmUpgrade}; \EditShareLUpgrade\% of the traffic), and the least accurate leaf
 is replaced by the trained classifier of \S\ref{sec:exp-main} (\EditShareLClassifier\% of the
-traffic). With $m=100$ fresh labels the edit-local certificate restores the 5\% certificate
-at \EditLUpgradeLocalHundred\% and \EditLClassifierLocalHundred\% review. Recalibrating from
-scratch with 100 labels escalates \EditLUpgradeScratchHundred\% and
-\EditLClassifierScratchHundred\% of inputs with Pareto testing and everything with the LC
-certificate; with 1{,}000 labels it still needs \EditLUpgradeScratchLCThousand\% and
-\EditLClassifierScratchLCThousand\%, against \EditLUpgradeLocalThousand\% and
-\EditLClassifierLocalThousand\% edit-local. The second edit also shows when per-node
-thresholds matter. The classifier's confidences are not saturated, so a threshold shared
-with the language-model leaves is too strict for it, and per-node modules
-(\EditLClassifierLocalNodeThousand\% at $m=1{,}000$) overtake per-level ones.
+traffic). Neither breaks the old thresholds. With $n'=100$ fresh labels the edit-local
+certificate with one shared module restores the 5\% certificate at
+\EditLUpgradeLocalSharedHundred\% and \EditLClassifierLocalSharedHundred\% review, where a
+shared threshold recalibrated from scratch needs \EditLUpgradeScratchSharedHundred\% and
+\EditLClassifierScratchSharedHundred\%; from about 500 labels on the two are within a point of
+each other (\EditLUpgradeLocalSharedFiveHundred\% against
+\EditLUpgradeScratchSharedFiveHundred\% for the upgrade). The second edit also shows when
+per-node thresholds matter. The classifier's confidences are not saturated, so a threshold
+shared with the language-model leaves is too strict for it, and with 1{,}000 labels per-node
+modules (\EditLClassifierLocalNodeThousand\%) need less review than one module per level
+(\EditLClassifierLocalThousand\%) or one shared module
+(\EditLClassifierLocalSharedThousand\%).
 
 \subsection{A tool-using agent}\label{sec:exp-agent}
 

@@ -25,7 +25,7 @@ TITLE = {"clinc": "CLINC150 (12 decisions)", "massive": "MASSIVE (21 decisions)"
 KIND = {"leaf": "leaf", "middle": "middle", "root": "root", "upgrade": "leaf, newer LLM",
         "classifier": "leaf, trained classifier", "answer": "answer step, newer LLM",
         "late": "last relation, newer LLM", "leaf_poor": "leaf, poor model", "middle_poor": "middle, poor model",
-        "middle_overconfident": "middle, poor and overconfident", "leaf_split": "leaf split into two levels"}
+        "middle_overconfident": "middle, poor and overconfident", "leaf_split": "leaf split in two levels"}
 # The edits drawn in the main figure; the others are in the appendix figure and in the table.
 MAIN_EDITS = {"clinc": ["leaf", "leaf_split"], "massive": ["leaf", "middle_overconfident"],
               "clinc_llm_inscope": ["upgrade"]}
@@ -154,7 +154,9 @@ def fig_edits(res, out="edits.pdf", panels=None, ncols=3):
     agent = out.startswith("edits_agent")
     panels = panels or [(n, k) for n in res["data"] for k in res["data"][n]["edits"]]
     rows = -(-len(panels) // ncols)
-    fig, axes = plt.subplots(rows, ncols, figsize=(6.8, 1.75 * rows + 0.45), sharey=True, squeeze=False)
+    spare = len(panels) < rows * ncols   # the legend goes into an empty panel, else below
+    fig, axes = plt.subplots(rows, ncols, figsize=(6.8, 1.75 * rows + (0.1 if spare else 0.45)), sharey=True,
+                             squeeze=False)
     lines = {m: ((label.replace(", level", ", role") if agent else label), *rest)
              for m, (label, *rest) in EDIT_LINES.items()}
     for idx, ax in enumerate(axes.flat):
@@ -180,8 +182,12 @@ def fig_edits(res, out="edits.pdf", panels=None, ncols=3):
         if idx % ncols == 0:
             ax.set_ylabel("human review (%)")
     handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, fontsize=6.3, loc="lower center", ncol=3)
-    fig.tight_layout(rect=(0, 0.42 / (1.75 * rows + 0.45) + 0.06, 1, 1))
+    if spare:
+        axes.flat[len(panels)].legend(handles, labels, fontsize=6.3, loc="center", frameon=False)
+        fig.tight_layout()
+    else:
+        fig.legend(handles, labels, fontsize=6.3, loc="lower center", ncol=3)
+        fig.tight_layout(rect=(0, 0.42 / (1.75 * rows + 0.45) + 0.06, 1, 1))
     fig.savefig(os.path.join(FIG, out), metadata=NO_DATE)
 
 
@@ -195,16 +201,19 @@ def table_edits(res, out="edits.tex"):
             stale = sz["100"]["stale: min-level"]
             cell = lambda m, size: pct(sz[size][m]["review_mean"])
             viol = max(sz[x][m]["violation"] for x in sz for m in sz[x] if m.startswith("local"))
+            sizes = " & ".join(f"{cell('scratch: shared', s)} & {cell('local: min-global', s)} & "
+                               f"{cell('local: min-level', s)}" for s in ("100", "1000"))
             rows.append(f"{TITLE[name].split(' ')[0]} & {KIND[kind]} & {pct(info['traffic_share'], 0)} & "
                         f"{pct(info['error_before'])}$\\to${pct(info['error_after'])} & "
-                        f"{pct(stale['violation'], 0)} & {cell('scratch: shared', '100')} & "
-                        f"{cell('local: min-level', '100')} & {cell('scratch: shared', '1000')} & "
-                        f"{cell('local: min-level', '1000')} & {cell('rerun: shared', '1000')} & {pct(viol, 0)} \\\\")
+                        f"{pct(stale['risk_mean'])} & {pct(stale['violation'], 0)} & {sizes} & {pct(viol, 0)} \\\\")
     open(os.path.join(TAB, out), "w").write(
-        "\\begin{tabular}{llrrrrrrrrr}\n\\toprule\n"
-        " & & & & No repair & \\multicolumn{2}{c}{$n'=100$} & \\multicolumn{2}{c}{$n'=1{,}000$} & Re-run & \\\\\n"
-        "\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}\n"
-        "Workflow & Edit & Traffic & Error (\\%) & viol. & scratch & local & scratch & local & shared & viol. \\\\\n"
+        "\\begin{tabular}{llrrrrrrrrrrr}\n\\toprule\n"
+        " & & & & \\multicolumn{2}{c}{No repair} & \\multicolumn{3}{c}{$n'=100$} & "
+        "\\multicolumn{3}{c}{$n'=1{,}000$} & \\\\\n"
+        "\\cmidrule(lr){5-6}\\cmidrule(lr){7-9}\\cmidrule(lr){10-12}\n"
+        "Workflow & Edit & Traffic & Error & risk & viol. & scratch & local & local & scratch & local & local & "
+        "local \\\\\n"
+        " & & (\\%) & (\\%) & (\\%) & (\\%) & shared & shared & level & shared & shared & level & viol. \\\\\n"
         "\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
 
 
@@ -374,12 +383,23 @@ def numbers():
                             worst = max(worst, r["violation"])
                         if m.startswith("scratch") and m != "scratch: e2e-pareto":
                             worst_scratch = max(worst_scratch, r["violation"])
+        # Edit-local (one shared module) against a shared threshold recalibrated from scratch,
+        # over the edits of the routing workflows whose node carries at most a quarter of the traffic.
+        quiet = [info["sizes"] for name in ("clinc", "massive") if name in edits["data"]
+                 for info in edits["data"][name]["edits"].values() if info["traffic_share"] <= 0.25]
+        if quiet:
+            diff = lambda sz, s: 100 * (sz[s]["scratch: shared"]["review_mean"] - sz[s]["local: min-global"]["review_mean"])
+            gain = [diff(sz, "100") for sz in quiet]
+            lag = [-diff(sz, "1000") for sz in quiet]
+            out["EditGainHundredMin"], out["EditGainHundredMax"] = f"{min(gain):.1f}", f"{max(gain):.1f}"
+            out["EditLagThousandMin"], out["EditLagThousandMax"] = f"{min(lag):.1f}", f"{max(lag):.1f}"
         out["EditMaxViolLocal"] = pct(worst, 0)
         out["EditMaxViolScratch"] = pct(worst_scratch, 0)
         out["EditM"] = "100"
-        for name, key in [("clinc", "EditLocalClinc"), ("massive", "EditLocalMassive")]:
-            leaf = edits["data"][name]["edits"]["leaf"]["sizes"]["100"]["local: min-level"]
-            out[key] = pct(leaf["review_mean"], 0)
+        for name, tag in [("clinc", "Clinc"), ("massive", "Massive")]:
+            leaf = edits["data"][name]["edits"]["leaf"]["sizes"]["100"]
+            out["EditLocal" + tag] = pct(leaf["local: min-global"]["review_mean"], 0)
+            out["EditScratch" + tag] = pct(leaf["scratch: shared"]["review_mean"], 0)
         out["EditTrials"] = str(edits["trials"])
     stats = load("llmstats")
     if stats:
