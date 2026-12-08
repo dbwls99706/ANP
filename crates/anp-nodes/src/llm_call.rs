@@ -21,6 +21,8 @@ use anp_core::runtime::context::ExecutionContext;
 /// Input: a JSON value. If it has a "prompt" field, that's used as the user message.
 /// If it's a plain string, the string is used directly.
 /// Otherwise the entire input is serialized as the user message.
+/// The output of a `tool_router` is unwrapped, and a `history` array of earlier messages
+/// (attached by a `memory` node) is sent before the user message.
 ///
 /// Output: `{ "response": "...", "model": "...", "usage": { ... } }`
 ///
@@ -91,6 +93,7 @@ impl LlmCallNode {
 
     async fn call_openai(
         &self,
+        history: &[serde_json::Value],
         user_message: &str,
         api_key: &str,
     ) -> Result<serde_json::Value, NodeError> {
@@ -103,6 +106,7 @@ impl LlmCallNode {
                 "content": self.system_prompt
             }));
         }
+        messages.extend(history.iter().cloned());
         messages.push(serde_json::json!({
             "role": "user",
             "content": user_message
@@ -168,18 +172,21 @@ impl LlmCallNode {
 
     async fn call_anthropic(
         &self,
+        history: &[serde_json::Value],
         user_message: &str,
         api_key: &str,
     ) -> Result<serde_json::Value, NodeError> {
         let client = self.build_client()?;
 
+        let mut messages = history.to_vec();
+        messages.push(serde_json::json!({
+            "role": "user",
+            "content": user_message
+        }));
         let mut body = serde_json::json!({
             "model": self.model,
             "max_tokens": self.max_tokens,
-            "messages": [{
-                "role": "user",
-                "content": user_message
-            }]
+            "messages": messages
         });
 
         if !self.system_prompt.is_empty() {
@@ -236,6 +243,47 @@ impl LlmCallNode {
             "usage": usage
         }))
     }
+}
+
+/// Split an input into the earlier messages and the message to answer.
+///
+/// The message is the `prompt` field, the input itself when it is a string, or the whole
+/// input as JSON. A `tool_router` wraps what it routes in `data`; that wrapper is opened.
+/// A `history` array of `{role, content}` messages, as a `memory` node attaches, is sent
+/// to the model before the message.
+fn conversation(input: &serde_json::Value) -> NodeResult<(Vec<serde_json::Value>, String)> {
+    let routed = input
+        .get("data")
+        .filter(|data| data.is_string() || data.get("prompt").is_some())
+        .filter(|_| input.get("routed_to").is_some() && input.get("prompt").is_none());
+    let payload = routed.unwrap_or(input);
+
+    let message = if let Some(prompt) = payload.get("prompt").and_then(|v| v.as_str()) {
+        prompt.to_string()
+    } else if let Some(s) = payload.as_str() {
+        s.to_string()
+    } else {
+        serde_json::to_string(payload)
+            .map_err(|e| NodeError::ExecutionFailed(format!("failed to serialize input: {}", e)))?
+    };
+
+    let history = payload
+        .get("history")
+        .and_then(|v| v.as_array())
+        .map(|messages| {
+            messages
+                .iter()
+                .filter_map(|m| {
+                    let role = m.get("role")?.as_str()?;
+                    let content = m.get("content")?.as_str()?;
+                    matches!(role, "user" | "assistant")
+                        .then(|| serde_json::json!({ "role": role, "content": content }))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Ok((history, message))
 }
 
 #[async_trait::async_trait]
@@ -330,16 +378,7 @@ impl NodeExecutor for LlmCallNode {
         input: serde_json::Value,
         _ctx: &ExecutionContext,
     ) -> NodeResult<NodeOutput> {
-        // Extract user message from input
-        let user_message = if let Some(prompt) = input.get("prompt").and_then(|v| v.as_str()) {
-            prompt.to_string()
-        } else if let Some(s) = input.as_str() {
-            s.to_string()
-        } else {
-            serde_json::to_string(&input).map_err(|e| {
-                NodeError::ExecutionFailed(format!("failed to serialize input: {}", e))
-            })?
-        };
+        let (history, user_message) = conversation(&input)?;
 
         if user_message.is_empty() {
             return Err(NodeError::MissingInput(
@@ -350,8 +389,11 @@ impl NodeExecutor for LlmCallNode {
         let api_key = self.resolve_api_key()?;
 
         let result = match self.provider {
-            LlmProvider::OpenAI => self.call_openai(&user_message, &api_key).await?,
-            LlmProvider::Anthropic => self.call_anthropic(&user_message, &api_key).await?,
+            LlmProvider::OpenAI => self.call_openai(&history, &user_message, &api_key).await?,
+            LlmProvider::Anthropic => {
+                self.call_anthropic(&history, &user_message, &api_key)
+                    .await?
+            }
         };
 
         Ok(NodeOutput::data(result).with_log(format!(
@@ -364,6 +406,45 @@ impl NodeExecutor for LlmCallNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_conversation_reads_prompt_string_and_json() {
+        let (history, message) = conversation(&serde_json::json!({ "prompt": "Hi" })).unwrap();
+        assert!(history.is_empty());
+        assert_eq!(message, "Hi");
+
+        let (_, message) = conversation(&serde_json::json!("plain")).unwrap();
+        assert_eq!(message, "plain");
+
+        let (_, message) = conversation(&serde_json::json!({ "a": 1 })).unwrap();
+        assert_eq!(message, r#"{"a":1}"#);
+    }
+
+    #[test]
+    fn test_conversation_opens_router_output_and_keeps_history() {
+        let input = serde_json::json!({
+            "routed_to": "search",
+            "data": {
+                "prompt": "And its population?",
+                "history": [
+                    { "role": "user", "content": "Capital of France?" },
+                    { "role": "system", "content": "ignored" },
+                    { "content": "no role" }
+                ]
+            }
+        });
+        let (history, message) = conversation(&input).unwrap();
+        assert_eq!(message, "And its population?");
+        assert_eq!(
+            history,
+            vec![serde_json::json!({ "role": "user", "content": "Capital of France?" })]
+        );
+
+        // Data that is not a message is sent as it is.
+        let other = serde_json::json!({ "routed_to": "x", "data": { "rows": [1, 2] } });
+        let (_, message) = conversation(&other).unwrap();
+        assert!(message.contains("routed_to"));
+    }
 
     #[tokio::test]
     async fn test_init_defaults() {

@@ -98,7 +98,8 @@ Programs are not written — they are **generated from intent**. The fundamental
 - CLI uses proper Result-based error propagation (no process::exit)
 - Template engine: `{{variable}}` syntax with dot-path resolution
 - Conditional routing: multi-branch port routing with operator support (eq, neq, gt, gte, lt, lte, contains, exists)
-- Memory node: session-based conversation history (max_history limit) + key-value state
+- Memory node: session-based conversation history (max_history limit) + key-value state; an input without `op` that carries text is recorded as a user message and passed on with the earlier messages as `history`
+- LLM Call node: sends a `history` array before the prompt and unwraps the output of a `tool_router`
 - Tool Router: LLM-powered agentic routing — AI decides which tool/port to use
 - Decision node: typed probabilistic branch — closed set of choices, probability per choice, routes to the winning choice's port or to the `uncertain` port below `threshold`; providers: openai (token logprobs), anthropic (scored JSON), rules (keywords), input (upstream scores); malformed model output degrades to uniform → uncertain
 - Port routing: an edge only carries data when its upstream node emitted on the edge's `from_port`; nodes on untaken branches are skipped (transitively); if none of the emitted ports is wired, the output falls through to `default`
