@@ -109,9 +109,21 @@ impl DecisionNode {
 
     /// The text the decision is made about.
     fn state_text(&self, input: &serde_json::Value) -> String {
+        // The record an earlier decision attaches carries its threshold, which is a
+        // tunable: a later decision must not see it, or retuning one decision would
+        // change what another decides on.
+        let stripped;
         let target = match &self.field {
             Some(field) => resolve_path(input, field).unwrap_or(&serde_json::Value::Null),
-            None => input,
+            None => match input {
+                serde_json::Value::Object(map) if map.contains_key("_decision") => {
+                    let mut map = map.clone();
+                    map.remove("_decision");
+                    stripped = serde_json::Value::Object(map);
+                    &stripped
+                }
+                other => other,
+            },
         };
         match target {
             serde_json::Value::String(s) => s.clone(),

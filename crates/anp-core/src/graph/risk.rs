@@ -128,7 +128,8 @@ pub struct RiskCertificate {
     /// They then also depend on the processing that computes the result, which the
     /// fingerprints include. Inferred from the calibration runs: false only when
     /// some decision is labelled wrong and no run is labelled failed. `None` for
-    /// certificates written before this was recorded.
+    /// certificates written before this was recorded, which were all issued from
+    /// runs labelled per decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome_labels: Option<bool>,
     pub parts: Vec<Part>,
@@ -332,12 +333,24 @@ fn feed(graph: &AnpGraph, decision: &str) -> String {
     }
 
     let mut processors: BTreeMap<&str, String> = BTreeMap::new();
+    let mut sources: BTreeMap<&str, String> = BTreeMap::new();
+    let mut order: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut wires: BTreeSet<(&str, &str, &str, &str)> = BTreeSet::new();
     let mut queue = VecDeque::from([decision]);
     let mut seen = HashSet::new();
     while let Some(id) = queue.pop_front() {
         if !seen.insert(id) {
             continue;
+        }
+        // A node with several inputs receives them in the order of its edges.
+        let mut upstream: Vec<&str> = Vec::new();
+        for edge in in_edges.get(id).into_iter().flatten() {
+            if !upstream.contains(&edge.from_node.as_str()) {
+                upstream.push(&edge.from_node);
+            }
+        }
+        if upstream.len() > 1 {
+            order.insert(id, upstream);
         }
         for edge in in_edges.get(id).into_iter().flatten() {
             wires.insert((
@@ -346,12 +359,19 @@ fn feed(graph: &AnpGraph, decision: &str) -> String {
                 &edge.to_node,
                 &edge.to_port,
             ));
-            // An earlier decision is fingerprinted on its own; a source or service only
-            // delivers the input.
+            // An earlier decision is fingerprinted on its own. A service delivers the
+            // traffic; a source produces part of the input, which its configuration
+            // can change.
             let Some(from) = nodes.get(edge.from_node.as_str()) else {
                 continue;
             };
-            if is_decision(&from.node_type) || from.kind != NodeKind::Processor {
+            if is_decision(&from.node_type) || from.kind == NodeKind::Service {
+                continue;
+            }
+            if from.kind != NodeKind::Processor {
+                let mut config = String::new();
+                canonical(&from.config, &mut config);
+                sources.insert(&from.id, format!("{}:{}", from.node_type, config));
                 continue;
             }
             let mut config = String::new();
@@ -360,11 +380,20 @@ fn feed(graph: &AnpGraph, decision: &str) -> String {
             queue.push_back(&from.id);
         }
     }
-    format!("{:?}|{:?}", processors, wires)
+    let mut text = format!("{:?}|{:?}", processors, wires);
+    if !sources.is_empty() {
+        text.push_str(&format!("|sources:{:?}", sources));
+    }
+    if !order.is_empty() {
+        text.push_str(&format!("|order:{:?}", order));
+    }
+    text
 }
 
-/// Node types that can stop a run or send it one way rather than another.
-const ROUTING_TYPES: [&str; 12] = [
+/// Node types that can stop a run or send it one way rather than another even
+/// when only their default port is wired. A node wired from any other port routes
+/// as well (see [`processing_after`]).
+const ROUTING_TYPES: [&str; 23] = [
     "conditional",
     "switch",
     "filter",
@@ -377,6 +406,17 @@ const ROUTING_TYPES: [&str; 12] = [
     "batch",
     "circuit_breaker",
     "semaphore",
+    "validate",
+    "retry",
+    "state_machine",
+    "api_key",
+    "jwt",
+    "accumulator",
+    "queue",
+    "priority_queue",
+    "agent_loop",
+    "aggregate",
+    "parallel",
 ];
 
 /// The port on which a decision node escalates.
@@ -404,6 +444,26 @@ fn before_decisions<'g>(
         }
     }
     seen
+}
+
+/// The decisions every run starts with: those without inputs and those fed by
+/// nodes that run on every run.
+fn root_decisions<'g>(
+    origins: &[&'g str],
+    always: &HashSet<&'g str>,
+    nodes: &HashMap<&'g str, &'g crate::graph::spec::Node>,
+    out_edges: &HashMap<&'g str, Vec<&'g crate::graph::spec::Edge>>,
+) -> BTreeSet<&'g str> {
+    let decision = |id: &str| nodes.get(id).is_some_and(|n| is_decision(&n.node_type));
+    let mut roots: BTreeSet<&str> = origins.iter().copied().filter(|id| decision(id)).collect();
+    for id in always {
+        for edge in out_edges.get(id).into_iter().flatten() {
+            if decision(&edge.to_node) {
+                roots.insert(&edge.to_node);
+            }
+        }
+    }
+    roots
 }
 
 /// Where the processing outside the decisions belongs.
@@ -460,14 +520,7 @@ fn processing_after(graph: &AnpGraph, outcome_labels: bool) -> BTreeMap<String, 
     }
 
     // The decisions every run starts with.
-    let mut roots: BTreeSet<&str> = origins.iter().copied().filter(|id| decision(id)).collect();
-    for id in &always {
-        for edge in out_edges.get(id).into_iter().flatten() {
-            if decision(&edge.to_node) {
-                roots.insert(&edge.to_node);
-            }
-        }
-    }
+    let roots = root_decisions(&origins, &always, &nodes, &out_edges);
 
     // Whether a node leads, before any other decision, to a decision or to the end of
     // the run.
@@ -509,11 +562,10 @@ fn processing_after(graph: &AnpGraph, outcome_labels: bool) -> BTreeMap<String, 
             continue;
         }
         let outs = out_edges.get(id).map_or(&[][..], |v| v.as_slice());
-        let targets: BTreeSet<&str> = outs.iter().map(|e| e.to_node.as_str()).collect();
-        let ports: BTreeSet<&str> = outs.iter().map(|e| e.from_port.as_str()).collect();
+        // Edges that leave the same port all carry the run (fan-out); a wired port
+        // other than the default one carries only the runs the node sends there.
         let routes = ROUTING_TYPES.contains(&node.node_type.as_str())
-            || targets.len() > 1
-            || ports.len() > 1;
+            || outs.iter().any(|e| e.from_port != "default");
         let (to_decision, to_end) = leads_to(id);
         if !(to_decision && routes || outcome_labels && to_end) {
             continue;
@@ -565,8 +617,8 @@ fn processing_after(graph: &AnpGraph, outcome_labels: bool) -> BTreeMap<String, 
 /// it is fed through, and the processing that belongs to it ([`processing_after`]);
 /// with `outcome_labels`, the latter includes the processing that computes the
 /// result. A node keeps its fingerprint when the runs through it are unaffected,
-/// provided that processing with one outgoing connection, of a type that does not
-/// route, passes every run on.
+/// provided that processing wired only from its default port, of a type that does
+/// not route, passes every run on.
 pub fn decision_fingerprints(graph: &AnpGraph, outcome_labels: bool) -> BTreeMap<String, String> {
     let links = decision_links(graph);
     let after = processing_after(graph, outcome_labels);
@@ -592,10 +644,32 @@ pub fn decision_fingerprints(graph: &AnpGraph, outcome_labels: bool) -> BTreeMap
     result
 }
 
-/// Decision nodes that can occur on a route through one of `edited`: the
-/// edited nodes, everything downstream of them and everything upstream.
+/// Decision nodes that can occur on a run through one of `edited`: the edited
+/// nodes, everything downstream of them, everything upstream, the decisions that
+/// run alongside them (fed from the same port as a decision on their route) with
+/// everything downstream of those, and the decisions every run starts with.
 fn nodes_sharing_a_route(graph: &AnpGraph, edited: &HashSet<&str>) -> HashSet<String> {
     let links = decision_links(graph);
+    let nodes: HashMap<&str, &crate::graph::spec::Node> =
+        graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut out_edges: HashMap<&str, Vec<&crate::graph::spec::Edge>> = HashMap::new();
+    let mut has_input: HashSet<&str> = HashSet::new();
+    for edge in &graph.edges {
+        out_edges
+            .entry(edge.from_node.as_str())
+            .or_default()
+            .push(edge);
+        has_input.insert(edge.to_node.as_str());
+    }
+    let origins: Vec<&str> = graph
+        .nodes
+        .iter()
+        .map(|n| n.id.as_str())
+        .filter(|id| !has_input.contains(id))
+        .collect();
+    let always = before_decisions(origins.clone(), &nodes, &out_edges);
+    let roots = root_decisions(&origins, &always, &nodes, &out_edges);
+
     let next = |id: &str| -> Vec<String> {
         links
             .get(id)
@@ -603,24 +677,34 @@ fn nodes_sharing_a_route(graph: &AnpGraph, edited: &HashSet<&str>) -> HashSet<St
             .flat_map(|ports| ports.values().flatten().cloned())
             .collect()
     };
-    let mut reach: HashSet<String> = edited.iter().map(|s| s.to_string()).collect();
-    let mut stack: Vec<String> = reach.iter().cloned().collect();
-    while let Some(id) = stack.pop() {
-        for succ in next(&id) {
-            if reach.insert(succ.clone()) {
-                stack.push(succ);
-            }
-        }
+    // Nodes whose descendants share a run with an edited node, and the closure.
+    let mut down: Vec<String> = edited.iter().map(|s| s.to_string()).collect();
+    if roots.len() > 1 {
+        down.extend(roots.iter().map(|s| s.to_string()));
     }
-    // Upstream: nodes from which an edited node is reachable.
+    let mut reach: HashSet<String> = HashSet::new();
     loop {
         let before = reach.len();
-        for id in links.keys() {
-            if !reach.contains(id) && next(id).iter().any(|s| reach.contains(s)) {
-                reach.insert(id.clone());
+        while let Some(id) = down.pop() {
+            if reach.insert(id.clone()) {
+                down.extend(next(&id));
             }
         }
-        if reach.len() == before {
+        // Upstream: a decision with a port leading into the set, and the decisions
+        // that port also leads to, which run alongside.
+        for (id, ports) in &links {
+            for targets in ports.values() {
+                if targets.iter().any(|t| reach.contains(t)) {
+                    reach.insert(id.clone());
+                    for t in targets {
+                        if !reach.contains(t) {
+                            down.push(t.clone());
+                        }
+                    }
+                }
+            }
+        }
+        if reach.len() == before && down.is_empty() {
             return reach;
         }
     }
@@ -1022,6 +1106,8 @@ impl RiskCertificate {
 
     /// Decision nodes whose fingerprint differs from the one recorded with their evidence.
     pub fn stale_nodes(&self, graph: &AnpGraph) -> Vec<String> {
+        // A certificate without the flag predates outcome labels, so its runs were
+        // labelled per decision.
         let current = decision_fingerprints(graph, self.outcome_labels == Some(true));
         let mut stale: Vec<String> = current
             .iter()
@@ -1094,6 +1180,11 @@ impl RiskCertificate {
             .flat_map(|(nodes, &g)| nodes.iter().map(move |n| (n.as_str(), self.threshold(g))))
             .collect();
         for node in &mut graph.nodes {
+            // Only decisions have thresholds; a node that took the id of a removed
+            // decision is left alone.
+            if !is_decision(&node.node_type) {
+                continue;
+            }
             let Some(threshold) = chosen.get(node.id.as_str()) else {
                 continue;
             };
@@ -1132,7 +1223,7 @@ impl RiskCertificate {
             return Err(RiskError::BadDelta);
         }
         // Old and fresh runs must count the same events as errors.
-        if self.outcome_labels == Some(false) {
+        if self.outcome_labels != Some(true) {
             if let Some(index) = fresh.iter().position(|t| t.failed) {
                 return Err(RiskError::BadTrace {
                     index,
@@ -1192,7 +1283,17 @@ impl RiskCertificate {
             .ok_or_else(|| RiskError::Other("certificate has no sample of all traffic".into()))?;
 
         // Nodes added by the edit get a module of their own.
-        let mut modules = self.modules.clone();
+        // Decisions the edit removed leave their modules; a module may become empty.
+        let mut modules: Vec<Vec<String>> = self
+            .modules
+            .iter()
+            .map(|m| {
+                m.iter()
+                    .filter(|n| !removed.contains(n.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .collect();
         let known: HashSet<String> = modules.iter().flatten().cloned().collect();
         for node in fingerprints.keys().filter(|n| !known.contains(*n)) {
             modules.push(vec![node.clone()]);
@@ -1251,7 +1352,7 @@ impl RiskCertificate {
             grid: self.grid.clone(),
             modules,
             fingerprints,
-            outcome_labels: self.outcome_labels,
+            outcome_labels: Some(self.outcome_labels == Some(true)),
             parts,
         })
     }
@@ -1807,12 +1908,46 @@ mod tests {
     }
 
     #[test]
+    fn a_wired_port_other_than_the_default_routes_and_fan_out_does_not() {
+        let mut g = graph();
+        g.nodes
+            .push(node("check", "transform", serde_json::json!({})));
+        g.edges.retain(|e| e.to_node != "leaf_b");
+        g.edges.push(edge("root", "b", "check"));
+        g.edges.push(edge("check", "valid", "leaf_b"));
+        let cert = certify(&g, &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
+        // Runs the node does not send to its wired port stop there: root owns it.
+        let mut edited = g.clone();
+        edited.nodes.last_mut().unwrap().config["mappings"] = serde_json::json!({"x": "y"});
+        assert_eq!(cert.stale_nodes(&edited), vec!["leaf_b", "root"]);
+
+        // A tap on the default port passes every run on: only the next decision's
+        // input changed.
+        let mut g = graph();
+        g.nodes
+            .push(node("tap", "transform", serde_json::json!({})));
+        g.nodes.push(Node {
+            kind: NodeKind::Sink,
+            ..node("audit", "log", serde_json::json!({}))
+        });
+        g.edges.retain(|e| e.to_node != "leaf_b");
+        g.edges.push(edge("root", "b", "tap"));
+        g.edges.push(edge("tap", "default", "leaf_b"));
+        g.edges.push(edge("tap", "default", "audit"));
+        let cert = certify(&g, &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
+        let mut edited = g.clone();
+        edited.nodes[g.nodes.len() - 2].config["mappings"] = serde_json::json!({"x": "y"});
+        assert_eq!(cert.stale_nodes(&edited), vec!["leaf_b"]);
+    }
+
+    #[test]
     fn certificates_without_the_labelling_flag_still_load() {
         let cert = certify(&graph(), &traces(), Rule::Min, Granularity::Node, 0.1).unwrap();
         let mut json: serde_json::Value = serde_json::to_value(&cert).unwrap();
         json.as_object_mut().unwrap().remove("outcome_labels");
         let old: RiskCertificate = serde_json::from_value(json).unwrap();
         assert_eq!(old.outcome_labels, None);
+        // Certificates before the flag were issued from runs labelled per decision.
         assert!(old.stale_nodes(&graph()).is_empty());
         let fresh = vec![RunTrace {
             failed: true,
@@ -1822,7 +1957,12 @@ mod tests {
         edited.nodes[3].config["model"] = serde_json::json!("other");
         assert!(old
             .recertify(&edited, &fresh, &["leaf_b".to_string()], 0.05)
-            .is_ok());
+            .is_err());
+        let fresh = vec![run(&[("root", 0.95, true), ("leaf_b", 0.9, true)])];
+        let next = old
+            .recertify(&edited, &fresh, &["leaf_b".to_string()], 0.05)
+            .unwrap();
+        assert_eq!(next.outcome_labels, Some(false));
     }
 
     #[test]

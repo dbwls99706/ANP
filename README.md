@@ -225,8 +225,8 @@ each decision.
 
 After an edit, `--edited` must name every decision node that `anp verify --risk` reports as
 changed, removed ones included; `anp certify` refuses the repair otherwise. A step that can
-stop a run or send it elsewhere, such as a `conditional` or a node with several outgoing
-connections, counts as part of the decision before it.
+stop a run or send it elsewhere, such as a `conditional`, a `validate` node or any node
+wired from a port other than `default`, counts as part of the decision before it.
 The example traces are real model outputs on CLINC150. The method and its evaluation are
 described in [`paper/`](paper/).
 
