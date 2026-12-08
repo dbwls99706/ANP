@@ -260,7 +260,7 @@ whole grid, the unrepaired certificate understates the risk of the overconfident
 \CoverageStaleMMiddleOverconfident\% of draws (Appendix~\ref{app:more}). The old sample cannot
 tell these edits from the harmless ones, since the new behaviour of the edited node is not in
 it; only labelled runs through the node can. Where the old thresholds do survive, they need
-less review than any repair from 100 fresh labels, though not always than one from several
+less review than any repair from 100 fresh labels alone, from scratch or edit-local, though not always than one from several
 hundred; what the repair buys is the knowledge that they survive.
 
 \paragraph{How many labels.} A uniform certificate recalibrated from scratch is the
@@ -360,7 +360,8 @@ certified
 (Table~\ref{tab:main-llm-fs}): it needs \RevGSharedFive\% review with the shared end-to-end
 threshold, \RevGParetoFive\% with Pareto testing, \RevGLClevelFive\% with LC per level and
 \RevGLCnodeFive\% per node; FE per node needs \RevGFEnodeFive\%. On LLM-2-FS a 5\%
-certificate costs \RevFLClevelFive\% review per level, and a 2\% certificate, which zero-shot only Pareto testing obtained,
+certificate costs \RevFLClevelFive\% review per level, and a 2\% certificate, which zero-shot only Pareto testing obtained without escalating nearly
+every input,
 \RevFLCsharedTwo\% with a shared module and \RevFLClevelTwo\% per level, against
 \RevFSharedTwo\% for the end-to-end shared threshold. Per-node selective calibration fails
 here as it did on CLINC150: on LLM-3-FS it exceeds $\eps=5\%$ in \ViolGPerNodeFive\% of
@@ -513,8 +514,9 @@ The experiments suggest a division of labour. For a workflow that is frozen and 
 target, calibration end to end is the baseline to beat. On the routing workflows a shared
 threshold is simple and needs within a point of the least review at $\eps=5\%$ and $10\%$,
 and much less than any uniform certificate when calibration data are scarce; Pareto testing
-needs less where thresholds per node pay, at the strictest targets and on the agent, whose
-roles differ in kind. If several targets are known in advance, testing it at
+needs less where thresholds per node pay, on the agent, whose roles differ in kind, and at
+the strictest target of most workflows, though not of LLM-2-FS (\RevFParetoTwo\% against
+\RevFSharedTwo\% at $\eps=2\%$). If several targets are known in advance, testing it at
 $\delta$ divided by their number keeps the guarantee for all of them, at the cost of about a
 point of review in our experiments and up to \PosthocListedCostMax\ points at the strictest
 target. A certificate is worth

@@ -147,8 +147,9 @@ thresholds, and when edit-local repair saves labels. All certified methods hold 
 guarantee. Per-node selective calibration, with the end-to-end target as every node's
 target, has none: it exceeds the target in \ViolCPerNodeTen\% of draws on CLINC150 at
 $\eps=10\%$ and is needlessly cautious at small targets. For a frozen workflow with one
-target, calibration end to end needs the least review: a shared threshold on the routing
-workflows, Pareto testing on the agent and at the strictest targets. Edit-local repair
+target, calibration end to end needs the least review: Pareto testing and a shared threshold
+are within a point of each other on the routing workflows at targets of 5\% and 10\%, and
+which of them needs less at the strictest target depends on the workflow. Edit-local repair
 saves labels for edits of nodes with little traffic, and edits that make a node worse show
 that some repair is needed.
 \item \textbf{A static check} (\S\ref{sec:impl}). The methods are implemented in \anp, an
@@ -222,11 +223,11 @@ confident node counts it only then, which is exact when all thresholds are equal
 
 Table~\ref{tab:properties} places these properties next to existing methods. We also state
 plainly what the results do not show. Uniform certificates are not free: for a single fixed
-target, a shared threshold calibrated end to end~\citep{angelopoulos2021ltt} escalates a few
-points less than a certificate that remains valid under retuning when a few thousand
+target, calibration end to end, with a shared threshold~\citep{angelopoulos2021ltt} or by
+Pareto testing~\citep{laufer2022pareto}, escalates a few points less than a certificate that remains valid under retuning when a few thousand
 calibration runs are available, and more than that when they are few or when the target is
 close to the least risk the workflow can reach; on one language-model workflow, Pareto
-testing~\citep{laufer2022pareto} certifies a 2\% target with about half of the runs
+testing certifies a 2\% target with about half of the runs
 escalated, where every uniform certificate escalates nearly all. Edit-local repair saves
 labels mainly for nodes that see little traffic. A certificate cannot repair a model: the
 token probabilities of a zero-shot language model are close to uninformative at one of our
