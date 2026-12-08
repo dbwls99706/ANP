@@ -8,7 +8,11 @@ Each workflow is stored as an .npz with:
   nxt[K, C]    successor node of each choice, -1 for a sink, -2 for an unused slot
   names[K]     node names
 pred_alt / conf_alt hold an alternative model for every node (used by the
-edit and heterogeneity experiments).
+edit and heterogeneity experiments); pred_weak / conf_weak a poor one, trained on a
+tenth of the data without regularisation (an edit that makes the workflow worse).
+split_* describe a structural edit of CLINC150: the 15-way intent node of one domain is
+replaced by a 3-way decision between groups of five intents, followed by a 5-way decision
+within the group (three new nodes).
 """
 import gzip
 import json
@@ -22,6 +26,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
 CACHE = os.environ.get("ANP_CACHE", os.path.join(os.path.dirname(__file__), "cache"))
+SPLIT_DOMAIN = 1   # the domain whose intent node is split in the structural edit (node 3)
 os.makedirs(CACHE, exist_ok=True)
 
 
@@ -41,6 +46,22 @@ def fit(x, y, c=10.0):
     clf = LogisticRegression(C=c, max_iter=2000)
     clf.fit(x, y)
     return clf
+
+
+def tenth(y, seed=0):
+    """A random tenth of the training examples of every class (at least two)."""
+    rng = np.random.default_rng(seed)
+    keep = np.zeros(len(y), dtype=bool)
+    for c in np.unique(y):
+        idx = np.where(y == c)[0]
+        keep[rng.choice(idx, max(2, len(idx) // 10), replace=False)] = True
+    return keep
+
+
+def fit_weak(x, y):
+    """The poor replacement: little data, next to no regularisation, hence overconfident."""
+    sub = tenth(y)
+    return fit(x[sub], y[sub], c=1000.0)
 
 
 def top(clf, x, n_classes):
@@ -137,9 +158,37 @@ def build_clinc():
         m = ins & (dom_tr == d)
         p_alt[:, 2 + d], c_alt[:, 2 + d] = top(fit(ttr[m], sub_tr[m], c=200.0), tpo, 15)
 
+    # A poor model for every node, of the same family as the alternative one.
+    p_weak = np.zeros((n, k), int)
+    c_weak = np.zeros((n, k))
+    p_weak[:, 0], c_weak[:, 0] = top(fit_weak(ttr, oos_tr.astype(int)), tpo, 2)
+    rows = np.where(ins)[0]
+    p_weak[:, 1], c_weak[:, 1] = top(fit_weak(ttr[rows], dom_tr[rows]), tpo, len(dom_names))
+    for d in range(len(dom_names)):
+        rows = np.where(ins & (dom_tr == d))[0]
+        p_weak[:, 2 + d], c_weak[:, 2 + d] = top(fit_weak(ttr[rows], sub_tr[rows]), tpo, 15)
+
+    # Structural edit: split the intent node of SPLIT_DOMAIN into group -> intent in group.
+    d = SPLIT_DOMAIN
+    m = ins & (dom_tr == d)
+    on = (~oos_po) & (dom_po == d)
+    s_pred = np.zeros((n, 4), int)
+    s_conf = np.zeros((n, 4))
+    s_truth = -np.ones((n, 4), int)
+    s_pred[:, 0], s_conf[:, 0] = top(fit(xtr[m], sub_tr[m] // 5), xpo, 3)
+    s_truth[on, 0] = sub_po[on] // 5
+    for g in range(3):
+        mg = m & (sub_tr // 5 == g)
+        s_pred[:, 1 + g], s_conf[:, 1 + g] = top(fit(xtr[mg], sub_tr[mg] % 5), xpo, 5)
+        og = on & (sub_po // 5 == g)
+        s_truth[og, 1 + g] = sub_po[og] % 5
+
     names = ["scope", "domain"] + [f"intent[{d}]" for d in dom_names]
     save("clinc", pred, conf, truth, nxt, names,
-         dict(pred_alt=p_alt.astype(np.int16), conf_alt=c_alt.astype(np.float32)))
+         dict(pred_alt=p_alt.astype(np.int16), conf_alt=c_alt.astype(np.float32),
+              pred_weak=p_weak.astype(np.int16), conf_weak=c_weak.astype(np.float32),
+              split_pred=s_pred.astype(np.int16), split_conf=s_conf.astype(np.float32),
+              split_truth=s_truth.astype(np.int16), split_node=np.int16(2 + d)))
 
 
 def build_massive(langs=("en", "de", "es", "ko")):
@@ -214,9 +263,20 @@ def build_massive(langs=("en", "de", "es", "ko")):
         m = train.scenario.values == s
         p_alt[:, v], c_alt[:, v] = top(fit(ctr[m], train.intent[m].map(idx).values, c=50.0), cpo, len(idx))
 
+    p_weak, c_weak = pred.copy(), conf.copy()
+    for l in range(n_l):
+        rows = np.where(ytr_l == l)[0]
+        p_weak[:, 1 + l], c_weak[:, 1 + l] = top(fit_weak(ctr[rows], ytr_s[rows]), cpo, n_s)
+    for s in multi:
+        v = intent_node[s]
+        idx = {name: i for i, name in enumerate(intents_of[s])}
+        rows = np.where(train.scenario.values == s)[0]
+        p_weak[:, v], c_weak[:, v] = top(fit_weak(ctr[rows], train.intent.iloc[rows].map(idx).values), cpo, len(idx))
+
     names = ["language"] + [f"scenario[{l}]" for l in langs] + [f"intent[{s}]" for s in multi]
     save("massive", pred, conf, truth, nxt, names,
-         dict(pred_alt=p_alt.astype(np.int16), conf_alt=c_alt.astype(np.float32)))
+         dict(pred_alt=p_alt.astype(np.int16), conf_alt=c_alt.astype(np.float32),
+              pred_weak=p_weak.astype(np.int16), conf_weak=c_weak.astype(np.float32)))
 
 
 if __name__ == "__main__":

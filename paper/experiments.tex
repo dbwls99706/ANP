@@ -15,26 +15,35 @@ split; its confidence is the top class probability. Without abstention the workf
 
 To measure validity without test-set noise we treat the pooled held-out data (8{,}600 and
 20{,}028 inputs) as the population: a calibration set is $n$ i.i.d.\ draws from it, and each
-selected threshold vector is scored by its exact risk and review rate on the population. We
-report means over repeated draws and the \emph{violation rate}, the fraction of draws whose
-population risk exceeds $\eps$; a method with a $(1-\delta)$ guarantee must keep it below
-$\delta=0.1$. With \Trials\ draws the standard error of every mean review rate in
-Tables~\ref{tab:main} and~\ref{tab:main-massive} is at most \MaxSeReview\ points, and a
-violation rate observed as zero has a 95\% upper confidence limit of 1\%.
-Appendix~\ref{app:more} checks the two theorems directly, for all threshold assignments at
-once rather than for the selected one.
+selected threshold vector is scored by its risk and review rate on the whole pooled set. We
+call these the population risk and review rate; they are exact for this population, which
+stands in for the deployment distribution. We report means over repeated draws and the
+\emph{violation rate}, the fraction of draws whose population risk exceeds $\eps$; a method
+with a $(1-\delta)$ guarantee must keep it below $\delta=0.1$. With \Trials\ draws the
+standard error of every mean review rate in Tables~\ref{tab:main} and~\ref{tab:main-massive}
+is at most \MaxSeReview\ points (\MaxSeReviewLlm\ for the language-model workflows), and a
+violation rate observed as zero has a 95\% upper confidence limit of 1\%. Experiments with
+fewer draws state their number. Appendix~\ref{app:more} checks the two theorems directly, for
+all threshold assignments at once rather than for the selected one.
 
 \paragraph{Methods.} Without guarantee: a fixed threshold of 0.7; \emph{per-node selective
 risk}, which tunes each node separately so that its own error rate among committed inputs is
-certified below $\eps$; and a \emph{plug-in} version of our certificate without confidence
-bounds. End to end, valid for one pre-specified target: a single \emph{shared threshold}
-calibrated by fixed-sequence testing on the exact risk~\citep{angelopoulos2021ltt}, the
-selective-risk counterpart of joint-score calibration~\citep{ren2023knowno,kotte2026pasc}; and
-\emph{Pareto testing}~\citep{laufer2022pareto} over per-node thresholds, with half of the
-data proposing candidates and half testing them. Uniform over the grid: an \emph{end-to-end
-uniform} bound on the exact error count with the same union as Theorem~\ref{thm:cert}, which
-is the uniform-bound route of \citet[\S2.5]{angelopoulos2021ltt} on the product grid; and
-our certificates with TF, FE and LC charging, with modules per node, per level, or shared.
+certified below $\eps$, using the end-to-end target as every node's target; and a
+\emph{plug-in} version of our certificate without confidence bounds. End to end, valid for one
+pre-specified target: a single \emph{shared threshold} calibrated by fixed-sequence testing on
+the exact risk, as in Learn-then-Test (LTT)~\citep{angelopoulos2021ltt}, the selective-risk
+counterpart of joint-score calibration~\citep{ren2023knowno,kotte2026pasc}; and \emph{Pareto
+testing}~\citep{laufer2022pareto} over per-node thresholds, with half of the data proposing
+candidates and half testing them. Uniform over the grid: an \emph{end-to-end uniform} bound on
+the exact error count with the same union as Theorem~\ref{thm:cert} for per-node modules,
+which is the uniform-bound route of \citet[\S2.5]{angelopoulos2021ltt} on the product grid;
+and our certificates with TF, FE and LC charging, with modules per node, per level, or
+shared. The candidates of Pareto testing and the thresholds of the end-to-end uniform bound
+come from a coordinate-descent search on the review rate, started from three feasible points,
+one of them the knapsack solution for the charged counts of LC (Appendix~\ref{app:details}).
+Where we quote
+thresholds optimised on the population itself, they are the best this search found, not a
+proven optimum.
 
 \subsection{Validity and efficiency}\label{sec:exp-main}
 
@@ -74,11 +83,12 @@ actual risk is \RiskCSharedFive\%: \RescuedShareC\% of the first-error mass is e
 further along the route. The \texttt{scope} node passes out-of-scope requests with high
 confidence, and the \texttt{domain} and \texttt{intent} nodes, facing inputs unlike anything
 they were trained on, hesitate (Figure~\ref{fig:workflow}). On MASSIVE the effect is
-milder---the first-error mass overstates the risk by a factor of \FdRatioM\ (\RescuedShareM\%
-rescued)---and FE per node needs \RevMFEnodeFive\% review where LC needs \RevMLCnodeFive\%.
-Attributing each error to the stage that caused it is exact for a cascade of interchangeable
-solvers; under routing it ignores that much of what goes wrong upstream is caught downstream,
-and by how much depends on the workflow.
+milder---at the same target the first-error mass overstates the risk by a factor of
+\FdRatioM\ (\RescuedShareM\% rescued)---and FE per node needs \RevMFEnodeFive\% review where
+LC needs \RevMLCnodeFive\%. The factor varies with the target as well (\FdRatioCTwo,
+\FdRatioCFive\ and \FdRatioCTen\ on CLINC150 at $\eps=2$, 5 and 10\%). How much is rescued is
+a property of the workflow, and a certificate that charges the first error pays for all of
+it.
 
 \paragraph{The price of uniformity.} At a fixed target and with this much calibration data
 the end-to-end methods escalate least: at $\eps=5\%$, Pareto testing needs \RevCParetoFive\% review on CLINC150 and \RevMParetoFive\%
@@ -96,8 +106,8 @@ module the LC certificate uses exactly the end-to-end error counts
 union over the grid alone.
 
 \paragraph{Granularity.} Fine-grained thresholds buy less than one might expect on these
-workflows. With thresholds optimised directly on the population (by coordinate descent for
-the per-node ones), per-node thresholds reach
+workflows. With thresholds optimised directly on the population (the best per-node thresholds
+the search found), per-node thresholds reach
 $\eps=5\%$ at \OracleNodeCFive\% review against \OracleSharedCFive\% for the best shared
 threshold on CLINC150 (\OracleNodeCTwo\% against \OracleSharedCTwo\% at $\eps=2\%$), and
 \OracleNodeMFive\% against \OracleSharedMFive\% on MASSIVE; in line with this, Pareto testing
@@ -127,16 +137,19 @@ pays a union over $K$ thresholds; a shared module does not. Review falls with $K
 the nodes become more accurate at a fixed total error rate.}\label{fig:synth}
 \end{figure}
 
-Figure~\ref{fig:nsweep} varies $n$. The gap between uniform and fixed-target methods is a
-statistical margin and closes as $n$ grows: with the largest samples the per-level LC
-certificate needs \NCLargeLClevel\% review on CLINC150 against \NCLargePareto\% for Pareto
-testing, and \NMLargeLClevel\% against \NMLargePareto\% on MASSIVE. Small samples separate the
-methods sharply. With $n=500$ on CLINC150 and $n=1{,}000$ on MASSIVE the per-node uniform
-certificates cannot certify at all (\NCSmallLCnode\% review), and Pareto testing, which
-splits its data in two, needs \NCSmallPareto\% and \NMSmallPareto\%. The per-level certificate
-needs \NCSmallLClevel\% and \NMSmallLClevel\%, and the shared end-to-end threshold
-\NCSmallShared\% and \NMSmallShared\%. Coarse modules are therefore the robust choice when
-labels are scarce, whichever way they are certified.
+Figure~\ref{fig:nsweep} varies $n$. The gap between uniform and fixed-target methods shrinks
+as $n$ grows: with the largest samples the per-level LC certificate needs \NCLargeLClevel\%
+review on CLINC150 against \NCLargePareto\% for Pareto testing and \NCLargeShared\% for the
+shared threshold, and \NMLargeLClevel\% against \NMLargePareto\% and \NMLargeShared\% on
+MASSIVE. Small samples separate the methods sharply. With $n=500$ on CLINC150 and
+$n=1{,}000$ on MASSIVE the per-node uniform certificates cannot certify at all
+(\NCSmallLCnode\% review), and Pareto testing, which splits its data in two, needs
+\NCSmallPareto\% and \NMSmallPareto\%. The LC certificate needs \NCSmallLCshared\% and
+\NMSmallLCshared\% with a shared module and \NCSmallLClevel\% and \NMSmallLClevel\% per
+level, and the shared end-to-end threshold, which pays no union over the grid, needs least:
+\NCSmallShared\% and \NMSmallShared\%. When labels are scarce, coarse thresholds are the
+robust choice whichever way they are certified, and a single fixed target is cheapest to
+certify directly.
 
 Figure~\ref{fig:synth} isolates the dependence on the number of decisions with synthetic
 chains in which every run visits all $K$ nodes, node errors are correlated through a shared
@@ -144,8 +157,8 @@ difficulty, and confidences are overconfident. The total error rate before abste
 at 20\%, so individual nodes become more accurate as $K$ grows and all methods need less
 review; what matters is the distance between the per-node certificate and the shared module.
 For $K=32$ the per-node certificate cannot certify $5\%$ from $n=1{,}000$ runs
-(\SynthThirtyTwoSmallLCnode\% review): its margin of roughly $K\ln G/n\approx10\%$ exceeds the
-target. At $n=4{,}000$ it needs \SynthThirtyTwoMidLCnode\% against \SynthThirtyTwoMidLCshared\%
+(\SynthThirtyTwoSmallLCnode\% review): its margin, of order $K\ln G/n\approx10\%$ here,
+exceeds the target. At $n=4{,}000$ it needs \SynthThirtyTwoMidLCnode\% against \SynthThirtyTwoMidLCshared\%
 for the shared module, and at $n=16{,}000$ \SynthThirtyTwoLargeLCnode\% against
 \SynthThirtyTwoLargeLCshared\%. FE charging needs at least \SynthFEmin\% review in every
 setting, because the chains have rescue by construction.
@@ -161,8 +174,9 @@ union is over twelve thresholds, the coarse grid is the better one (\AbCNodeGrid
 against \AbCNodeGridFine\% for the fine grid). A confidence of 0.99 instead of 0.90 costs
 less than a point (\AbCLevelDeltaStrict\% against \AbCLevelGridDefault\% per level), since
 $\delta$ enters the margin only through $\ln(1/\delta)$. The local search after the knapsack
-did not improve on the knapsack solution in any of these settings; it remains useful for
-certificates with several parts, where the selection is not solved exactly.
+did not improve on the knapsack solution in any of these settings, so for a certificate from
+one sample the knapsack suffices; we keep the search for repaired certificates, whose
+thresholds are chosen greedily.
 
 \subsection{Post hoc retuning}
 
@@ -248,10 +262,12 @@ model assigns to the letter it answers with, read from its token log-probabiliti
 two-level workflow \texttt{domain}\,$\to$\,\texttt{intent} on the in-scope traffic
 (\textbf{LLM-2}; \LlmSizeL\ inputs, 11 decisions). Token probabilities saturate:
 \LlmSaturatedT\% (LLM-3) and \LlmSaturatedL\% (LLM-2) of the confidences along free runs are
-at least $1-10^{-6}$. For these workflows the grid therefore gets three more values,
-$1-10^{-4}$, $1-10^{-5}$ and $1-10^{-6}$ ($G=29$). Saturation also makes ties between the
-confidences of a run common, which is why LC charging breaks ties towards the first wrong
-node; the trained workflows have no ties.
+at least $1-10^{-6}$, which is also the resolution at which they were stored. For these
+workflows the grid therefore gets three more values, $1-10^{-4}$, $1-10^{-5}$ and $1-10^{-6}$
+($G=29$); answers at the storage ceiling cannot be separated by any threshold. Saturation also
+makes ties between the confidences of a run common, which is why LC charging breaks ties
+towards the first wrong node when decisions are labelled (\S\ref{sec:rules}); the trained
+workflows have no ties.
 
 \paragraph{When no threshold is safe.} In LLM-3 the zero-shot \texttt{scope} decision is
 right on \LlmRootAccT\% of inputs and, on \LlmRootWrongSatT\% of all inputs, wrong with a
@@ -341,8 +357,9 @@ routes.
 A run is an error when the entity it returns is not a gold answer. This is outcome
 labelling (\S\ref{sec:setting}): the graph offers several walks to an answer, so there is no
 oracle route, and teacher forcing and per-node selective calibration are not defined. LC
-charging needs nothing else. To have FE as a comparison we mark a decision wrong when it
-puts every gold answer out of reach. Without abstention the agent fails on \AgentErrW\% of
+charging needs nothing else; ties go to the earliest tied decision. To have FE as a
+comparison we mark a decision wrong when it puts every gold answer out of reach, by the rules
+of Appendix~\ref{app:details}; the LC certificates do not use these marks. Without abstention the agent fails on \AgentErrW\% of
 the \AgentSizeW\ WebQSP questions and on \AgentErrQ\% of the \AgentSizeQ\ CWQ questions; the
 targets are therefore 5\%, 10\% and 20\%.
 
@@ -364,7 +381,9 @@ certificate needs \RevWLClevelTen\% with one module per role, \RevWLCnodeTen\% p
 \RevWLCsharedTen\% shared. At $\eps=20\%$ the certificate per role costs nothing
 (\RevWLClevelTwenty\% against \RevWSharedTwenty\% and \RevWParetoTwenty\%), and at
 $\eps=5\%$ it costs three points (\RevWLClevelFive\% against \RevWParetoFive\%). The roles
-differ in kind: stop decisions are almost always saturated, relation choices are not. With
+differ: on WebQSP \AgentSaturatedWStop\% of the stop decisions and \AgentSaturatedWStart\% of
+the start decisions sit at the storage ceiling of $1-10^{-6}$, against \AgentSaturatedWRel\%
+of the relation choices and \AgentSaturatedWAnswer\% of the answer choices. With
 thresholds optimised on the population, separate thresholds reach $\eps=10\%$ at
 \OracleNodeWTen\% review against \OracleSharedWTen\% for a shared one, a wider gap than in
 the routing workflows, and among the uniform certificates one module per role is the best
@@ -376,7 +395,7 @@ make the agent better; it states what its confidences support. Over both benchma
 targets the largest violation rate of a method with a guarantee is \MaxViolCertifiedAgent\%;
 the plug-in certificate violates in up to \ViolWPlugFive\% of draws.
 
-\paragraph{Rescue is stronger in an agent.} An agent that has taken a wrong turn keeps
+\paragraph{Rescue in an agent.} An agent that has taken a wrong turn keeps
 deciding: \AgentGoesOnW\% of the failed runs on WebQSP and \AgentGoesOnQ\% on CWQ take
 further decisions after the first wrong one. It is then offered relations that do not fit
 the question, and it hesitates. Decisions taken after the first wrong one have a confidence
@@ -385,7 +404,8 @@ of at least 0.95 in \AgentConfidentAfterW\% of the cases on WebQSP, against
 \AgentLeastLaterW\% (\AgentLeastLaterQ\% on CWQ) of the failed runs the least confident
 decision comes after the first wrong one. At the shared threshold certified for $\eps=10\%$ on WebQSP, the failed
 runs whose first wrong decision commits have mass \FdMassWTen\%, which is \FdRatioWTen\ times
-the risk of \RiskWSharedTen\%; on CWQ at $\eps=20\%$ the factor is \FdRatioQTwenty. The FE
+the risk of \RiskWSharedTen\%, against \FdRatioCTen\ on CLINC150 at the same target; on CWQ the
+factor is \FdRatioQTen\ at $\eps=10\%$ and \FdRatioQTwenty\ at $\eps=20\%$. The FE
 certificate pays for this in full. On WebQSP it needs \RevWFEnodeTen\% review at
 $\eps=10\%$ where LC needs \RevWLCnodeTen\% with the same modules, and it certifies nothing at
 $\eps=5\%$; on CWQ, per node, it certifies nothing at any of the three targets. FE also needed a label
@@ -427,18 +447,21 @@ Figure~\ref{fig:edits}.}\label{fig:edits-agent}
 
 \subsection{Which certificate when}\label{sec:exp-summary}
 
-The experiments suggest a simple division of labour. For a workflow that is frozen and has
-one target, a shared threshold calibrated end to end is the baseline to beat: it is simple
-and, with a few thousand calibration runs, needs the least review. A certificate that must
-stay valid while thresholds and targets are retuned should be a charged certificate with
-least-confident charging and coarse modules, per level or shared; it costs a few points of
-review at a few thousand runs, and less than the end-to-end alternatives when calibration
-data are scarce. A workflow that is edited should keep its counts per route, so that an edit
-costs labels in proportion to the traffic it touches. Per-node thresholds are worth their
-larger union bound only when nodes differ in kind, as when a trained classifier sits next
-to language-model nodes. For an agent, whose steps have no labels of their own, the
-certificate to use is least-confident charging with one module per role: it needs the
-outcome of each run and nothing else, and it stayed within three points of end-to-end
-calibration. In all cases the certificate should be allowed to refuse: on LLM-3
-the correct answer to ``which thresholds give 5\% error?'' is that none do, short of escalating
-every run.
+The experiments suggest a division of labour. For a workflow that is frozen and has one
+target, a shared threshold calibrated end to end is the baseline to beat: it is simple, needs
+the least review in most of our settings, and needs much less than any uniform certificate
+when calibration data are scarce. If several targets are known in advance, testing it at
+$\delta$ divided by their number keeps the guarantee for all of them. A certificate is worth
+its margin when thresholds or targets will be chosen later, or when the workflow will be
+edited. It should then charge the least confident node, since first-error charging pays for
+every error that the workflow catches downstream, and use coarse modules, shared or per
+level; per-node thresholds were worth their larger union bound only where nodes differ in
+kind. Keeping the counts per route lets an edit be repaired with labels from the traffic it
+touches. This pays most for edits of nodes with little traffic and small label budgets; with
+several hundred fresh labels, a new end-to-end calibration for one target needs as little
+review. Labels after an edit are not optional: a poor or overconfident replacement broke the
+old thresholds, and nothing but labelled runs through the edited node revealed it. For an
+agent, whose steps have no labels of their own, least-confident charging with one module per
+role needs the outcome of each run and nothing else. In all cases the certificate should be
+allowed to refuse: on LLM-3 the correct answer to ``which thresholds give 5\% error?'' is that
+none do, short of escalating every run.

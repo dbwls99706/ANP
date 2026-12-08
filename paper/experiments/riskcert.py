@@ -40,6 +40,8 @@ class Traces:
     tf_on[i, v]      v lies on the oracle route of input i          (optional)
     tf_wrong[i, v]   v is wrong on its oracle-route input           (optional)
     tf_conf[i, v]    confidence of v on its oracle-route input      (optional)
+    labelled         every decision has a label; False when runs are labelled by their
+                     outcome only, and dev_pos then serves first-error charging alone
     """
     path_node: np.ndarray
     path_conf: np.ndarray
@@ -48,6 +50,7 @@ class Traces:
     tf_on: np.ndarray = None
     tf_wrong: np.ndarray = None
     tf_conf: np.ndarray = None
+    labelled: bool = True
 
     def __len__(self):
         return len(self.dev_pos)
@@ -69,7 +72,7 @@ class Traces:
     def subset(self, idx):
         opt = lambda a: None if a is None else a[idx]
         return Traces(self.path_node[idx], self.path_conf[idx], self.dev_pos[idx], self.n_nodes,
-                      opt(self.tf_on), opt(self.tf_wrong), opt(self.tf_conf))
+                      opt(self.tf_on), opt(self.tf_wrong), opt(self.tf_conf), self.labelled)
 
     def through(self, nodes):
         """Runs whose free route visits any of the given nodes."""
@@ -142,7 +145,9 @@ def charge(tr, rule="fd", anchor=None):
     rule="min":  the least confident node on the route (anchor=None), or the node with the
                  smallest margin conf_v - anchor_v. Exact for thresholds anchor + const.
                  Ties go to the first wrong decision if it is among the minima, else to the
-                 earliest node; they are common when confidences saturate at 1.
+                 earliest node; they are common when confidences saturate at 1. Runs
+                 labelled by outcome only have no wrong decision to prefer: ties go to the
+                 earliest node, and the rule uses nothing but confidences and outcomes.
     """
     if rule == "fd":
         return tr.dev_node, tr.dev_conf
@@ -153,9 +158,10 @@ def charge(tr, rule="fd", anchor=None):
         pos = margin.argmin(axis=1)
         rows = np.arange(len(tr))
         dev = tr.deviated
-        first_error = np.maximum(tr.dev_pos, 0)
-        tied = dev & (margin[rows, first_error] == margin[rows, pos])
-        pos = np.where(tied, first_error, pos)
+        if tr.labelled:
+            first_error = np.maximum(tr.dev_pos, 0)
+            tied = dev & (margin[rows, first_error] == margin[rows, pos])
+            pos = np.where(tied, first_error, pos)
         return (np.where(dev, tr.path_node[rows, pos], -1), np.where(dev, tr.path_conf[rows, pos], np.nan))
     raise ValueError(rule)
 
@@ -431,7 +437,7 @@ def select(tr, eps, delta, grid=None, modules=None, mode="fd", plug_in=False, an
 
 
 def per_node_selective(tr, eps, delta, grid=None):
-    """Common practice: tune every node on its own so that its error rate among the
+    """Per-node selective calibration: tune every node on its own so that its error rate among the
     inputs it commits (on its oracle-route inputs) is certified below eps."""
     grid = default_grid() if grid is None else grid
     tau = np.full(tr.n_nodes, INF)
@@ -476,35 +482,54 @@ def global_threshold(tr, eps, delta, grid=None):
     return np.full(tr.n_nodes, INF) if tau is None else tau
 
 
-def e2e_optimize(tr, eps, grid=None, sweeps=4):
-    """Heuristic minimiser of the empirical review rate subject to empirical risk <= eps.
+def _coordinate_curves(tr, tau, v, grid):
+    """Empirical risk and review rate as node v's threshold runs over the grid, with every
+    other threshold held at tau."""
+    valid = tr.path_node >= 0
+    at_v = tr.path_node == v
+    others = np.where(valid & ~at_v, tr.path_conf >= tau[np.maximum(tr.path_node, 0)], True).all(axis=1)
+    conf_v = np.where(at_v, tr.path_conf, np.inf).min(axis=1)   # inf: the run does not visit v
+    completes = others[:, None] & (conf_v[:, None] >= grid[None, :])
+    return (completes & tr.deviated[:, None]).mean(axis=0), 1.0 - completes.mean(axis=0)
 
-    Starts from the best shared threshold and lowers one node at a time. No guarantee by
-    itself: it proposes candidates for e2e_pareto and anchors for the "min" charging rule.
-    """
-    grid = default_grid() if grid is None else grid
-    tau = np.full(tr.n_nodes, INF)
-    for g in grid:
-        if tr.risk(np.full(tr.n_nodes, g)) <= eps:
-            tau = np.full(tr.n_nodes, g)
-            break
+
+def _descend(tr, tau, eps, grid, sweeps):
+    """Coordinate descent on the empirical review rate subject to empirical risk <= eps:
+    every node in turn moves to the grid value with the least review that keeps the risk
+    within eps, until no node can improve."""
+    tau = np.asarray(tau, dtype=float).copy()
     best = tr.review(tau)
     for _ in range(sweeps):
         improved = False
         for v in range(tr.n_nodes):
-            for g in grid:
-                if g >= tau[v]:
-                    break
-                trial = tau.copy()
-                trial[v] = g
-                if tr.risk(trial) <= eps:
-                    r = tr.review(trial)
-                    if r < best - 1e-12:
-                        best, tau, improved = r, trial, True
-                    break
+            risk, review = _coordinate_curves(tr, tau, v, grid)
+            review = np.where(risk <= eps + 1e-12, review, np.inf)
+            g = int(review.argmin())
+            if review[g] < best - 1e-12:
+                tau[v], best, improved = grid[g], review[g], True
         if not improved:
             break
     return tau
+
+
+def e2e_optimize(tr, eps, grid=None, sweeps=20):
+    """Heuristic minimiser of the empirical review rate subject to empirical risk <= eps.
+
+    Coordinate descent from three feasible starts: the best shared threshold, and the
+    minimisers of the separable surrogate of the review rate under the plug-in charged mass
+    of the least-confident and the first-error rules (both upper-bound the empirical risk,
+    so their solutions are feasible). No guarantee by itself: it proposes candidates for
+    e2e_pareto, searches the feasible set of e2e_uniform and anchors the "min" rule.
+    """
+    grid = default_grid() if grid is None else grid
+    k = tr.n_nodes
+    starts = [next((np.full(k, g) for g in grid if tr.risk(np.full(k, g)) <= eps + 1e-12), np.full(k, INF))]
+    if tr.deviated.any():
+        for mode in ("min", "fd"):
+            cert = certify(tr, 0.1, grid, mode=mode, plug_in=True)
+            starts.append(cert.thresholds(_exact(cert, eps), k))
+    found = [_descend(tr, t, eps, grid, sweeps) for t in starts]
+    return min(found, key=tr.review)
 
 
 def e2e_pareto(tr, eps, delta, rng, grid=None, n_candidates=24):

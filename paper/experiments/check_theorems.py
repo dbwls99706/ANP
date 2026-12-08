@@ -8,6 +8,8 @@ statement as it is implemented, on the populations of the paper:
   recertified   (Theorem 7)  the same for the bound issued after an edit
   two_edits     the same after two successive edits, with the evidence kept as described
                 below Theorem 7
+  stale         the certificate of the old workflow, kept without repair, against the risk
+                of the edited workflow (no guarantee; how often it fails)
   single        the Clopper-Pearson bound of one fixed assignment, without the union over
                 the grid, fails in at most delta of the draws and not much less often
 
@@ -27,7 +29,9 @@ import riskcert as rc
 import run_experiments as rx
 
 DELTA = rx.DELTA
-CLASSIC_EDITS = {"clinc": {"leaf": 3, "middle": 1, "root": 0}, "massive": {"leaf": 7, "middle": 2}}
+CLASSIC_EDITS = {"clinc": {"leaf": 3, "middle": 1, "root": 0, "leaf_poor": (3, "weak"), "leaf_split": (3, "split")},
+                 "massive": {"leaf": 7, "middle": 2, "leaf_poor": (7, "weak"), "middle_poor": (2, "weak"),
+                             "middle_overconfident": (2, "weak+sharp")}}
 
 
 def commit_index(tr, modules, grid):
@@ -126,8 +130,8 @@ def check_certificate(name, modules, mode, draws, grid):
 
 def check_recertified(name, edit, modules, m_new, draws, grid):
     w = edit[0] if isinstance(edit, tuple) else edit
-    pop0, _ = rx.population(name)
-    pop1, _ = rx.population(name, (edit,))
+    pop0, pop1, _, _ = rx.edit_pair(name, edit)
+    modules = rx.groups(name, pop1)
     risk = all_risks(pop1, modules, grid)
     hit = np.where(pop1.through([w]))[0]
     reach = np.unique(pop1.path_node[hit])
@@ -147,6 +151,28 @@ def check_recertified(name, edit, modules, m_new, draws, grid):
         slack.append(float((bounds - risk)[commits].min()))
     return summary(fails, slack, dict(assignments=int(risk.size), modules=len(modules), n=n, m=m_new,
                                       traffic_share=float(len(hit) / len(pop1))))
+
+
+def check_stale(name, edit, modules, draws, grid):
+    """How often the unrepaired certificate of the old workflow understates the risk of the
+    edited workflow for some assignment on the grid (same modules, same draws as the
+    certificate check)."""
+    pop0, _ = rx.population(name)
+    pop1, _ = rx.population(name, (edit,))
+    assert pop1.n_nodes == pop0.n_nodes, "the edit must keep the nodes"
+    risk = all_risks(pop1, modules, grid)
+    n = rx.DEFAULT_N[name]
+    commits = some_commit(len(grid), len(modules))
+    fails, slack, worst = [], [], []
+    for s in range(draws):
+        rng = np.random.default_rng(50_000 + s)
+        bounds = all_bounds(rc.certify(pop0.subset(rng.integers(0, len(pop0), n)), DELTA, grid, modules, mode="min"))
+        excess = (risk - bounds)[commits]
+        fails.append(bool((excess > 1e-12).any()))
+        slack.append(float(-excess.max()))
+        worst.append(float(excess.max()))
+    return summary(fails, slack, dict(assignments=int(risk.size), modules=len(modules), n=n,
+                                      largest_excess_mean=float(np.mean(worst))))
 
 
 def check_two_edits(name, first, second, modules, m_new, draws, grid):
@@ -222,6 +248,9 @@ def job(args):
         return kind, f"{name}|{rest}", check_certificate(name, modules, rest, draws, grid)
     if kind == "single":
         return kind, name, check_single(name, 5 * draws, grid)
+    if kind == "stale":
+        label, edit = rest
+        return kind, f"{name}|{label}", check_stale(name, edit, modules, draws, grid)
     if kind == "two_edits":
         first, second = rest
         return kind, f"{name}|{first}|{second}", check_two_edits(name, first, second, modules, 500, draws, grid)
@@ -244,10 +273,12 @@ def main():
             edits = CLASSIC_EDITS[name]
         jobs += [("recertified", name, a.draws, (label, edit, m_new))
                  for label, edit in edits.items() for m_new in (100, 1000)]
+        jobs += [("stale", name, a.draws, (label, edit)) for label, edit in edits.items() if label != "leaf_split"]
     # Two successive edits: a leaf then the node above it, the reverse, and two leaves.
     jobs += [("two_edits", "clinc", a.draws, pair) for pair in [(3, 1), (1, 3), (3, 4)]]
     jobs += [("two_edits", "massive", a.draws, pair) for pair in [(7, 2), (2, 7)]]
-    out = {"delta": DELTA, "draws": a.draws, "certificate": {}, "recertified": {}, "single": {}, "two_edits": {}}
+    out = {"delta": DELTA, "draws": a.draws, "certificate": {}, "recertified": {}, "single": {}, "two_edits": {},
+           "stale": {}}
     with Pool(4) as pool:
         for kind, key, result in pool.imap(job, jobs, chunksize=1):
             out[kind][key] = result

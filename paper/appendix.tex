@@ -40,19 +40,27 @@ $\mathcal G=\{0,0.05,\dots,0.95\}\cup\{0.97,0.98,0.99,0.995,0.999,\infty\}$ ($G=
 \paragraph{Methods.}
 \emph{Fixed 0.7}: every threshold is 0.7, the default of the runtime.
 \emph{Per-node selective risk}: each node independently takes the smallest grid threshold at
-which a Clopper--Pearson bound (level $\delta/G$) on its error rate among committed
-oracle-route inputs is at most $\eps$.
+which a Clopper--Pearson bound (level $\delta/(G-1)$, a union over the finite grid values) on its
+error rate among committed oracle-route inputs is at most $\eps$. Every node gets the
+end-to-end target as its own, so the method has no end-to-end guarantee.
 \emph{Plug-in}: our LC certificate per node with the confidence bound replaced by the
 empirical frequency.
 \emph{Shared threshold, end-to-end LTT}: one threshold for all nodes, chosen by fixed-sequence
 testing~\citep{angelopoulos2021ltt} of the exact end-to-end risk, from the most conservative
 grid value downwards, with binomial tail p-values.
+\emph{End-to-end search.} Several baselines need per-node thresholds that minimise the
+empirical review rate subject to an empirical risk of at most some $e$. We use coordinate
+descent: every node in turn moves to the grid value with the least empirical review that keeps
+the empirical risk at most $e$, until no node improves. It starts from three feasible points,
+the best shared threshold and the minimisers of the separable surrogate under the plug-in
+charged mass of LC and of FE (both upper-bound the empirical risk), and returns the best of the
+three results. On the population it gives the per-node rows of Table~\ref{tab:main} labelled
+``best found''; it is a heuristic, and no optimality is claimed.
 \emph{End-to-end Pareto testing}~\citep{laufer2022pareto}: half of the calibration data
-proposes 24 threshold vectors (a coordinate-descent heuristic minimising empirical review
-subject to empirical risk at most $e$, for $e$ geometrically spaced in $[\eps/10,1.5\eps]$),
-ordered by empirical risk; the other half tests them in sequence.
+proposes 24 threshold vectors by this search, for $e$ geometrically spaced in
+$[\eps/10,1.5\eps]$, ordered by empirical risk; the other half tests them in sequence.
 \emph{End-to-end, uniform}: the exact end-to-end error count with a Clopper--Pearson bound at
-level $\delta/G^{K}$, optimised with the same heuristic.
+level $\delta/G^{K}$ for the $K$ decision nodes, searched with the same method.
 \emph{TF per node}: teacher-forced curves, one confidence band per node at level
 $\delta/(KG)$, bounds added.
 \emph{FE / LC}: Theorem~\ref{thm:cert} with first-error or least-confident charging and
@@ -61,15 +69,27 @@ empirical review rate.
 \emph{Anchored}: 30\% of the calibration data proposes an anchor with the end-to-end
 heuristic; the rest certifies with LC charging anchored at it.
 
-\paragraph{Edits.} The model of one node is replaced by its alternative. \emph{From scratch}
-draws $m$ fresh labelled runs from all traffic and recalibrates with them alone.
-\emph{Edit-local} applies Theorem~\ref{thm:recert} with $\delta_0=\delta_1=\delta_2=\delta/3$:
-the old sample of $n$ runs of the unedited workflow for the routes avoiding the node, and $m$
-fresh labelled runs drawn from the traffic through it. \emph{Re-run} assumes the old inputs and
-labels were retained, re-executes them through the edited workflow, and recalibrates on those
-$n$ runs plus $m$ fresh ones. The edited nodes are: CLINC150 \texttt{intent[banking]} (leaf),
-\texttt{domain} (middle), \texttt{scope} (root); MASSIVE \texttt{intent[calendar]} (leaf)
-and \texttt{scenario[de]} (middle).
+\paragraph{Edits.} The edited nodes are \texttt{intent[banking]} (leaf), \texttt{domain}
+(middle) and \texttt{scope} (root) of CLINC150, and \texttt{intent[calendar]} (leaf) and
+\texttt{scenario[de]} (middle) of MASSIVE. An edit does one of four things to the node.
+\emph{Replacement}: its model is replaced by the alternative model above. \emph{Poor
+replacement}: by a model of the same family as the alternative, fitted on a random tenth of
+the training examples of every class with next to no regularisation ($C=1000$).
+\emph{Overconfident replacement}: the poor model with its confidence $p$ sharpened to
+$p^3/(p^3+(1-p)^3)$. \emph{Split} (CLINC150 \texttt{intent[banking]}): the 15-way node is
+replaced by a 3-way node that picks a group of five intents (in alphabetical order) and three
+5-way nodes that pick the intent within the group, trained like the original nodes; the four
+new nodes join the level of the leaf they replace. After each edit we score five ways to
+obtain thresholds. \emph{No repair} keeps the thresholds that the old LC certificate per level
+selects for $\eps$; nodes added by a split take the threshold of the node they replace.
+\emph{From scratch} draws $n'$ fresh labelled runs from all traffic and recalibrates with them
+alone, by Pareto testing, by the shared threshold or by the LC certificate per level.
+\emph{Edit-local} applies Theorem~\ref{thm:recert} with $\delta_0=\delta_1=\delta_2=\delta/3$
+to the old sample of $n$ runs of the unedited workflow and $n'$ fresh labelled runs drawn from
+the traffic through the edited node, with LC charging and modules per level, per node or
+shared. \emph{Re-run} assumes that the old inputs and labels were kept, re-executes them
+through the edited workflow, and recalibrates on those $n$ runs plus $n'$ fresh ones from all
+traffic.
 
 \paragraph{Synthetic chains.} Each input passes $K$ decisions. A shared standard normal
 difficulty $z$ and node noise $e_j$ give the probability of a correct decision
@@ -98,13 +118,26 @@ answer token only; the other edit replaces \texttt{intent[auto and commute]} by 
 classifier of the CLINC150 workflow. LLM-3 is the full workflow on all 8{,}600 inputs, LLM-2
 the workflow without the \texttt{scope} node on the \LlmSizeL\ in-scope inputs. Both use
 $n=4{,}000$ and the grid extended by $1-10^{-4}$, $1-10^{-5}$ and $1-10^{-6}$. The extension
-was chosen from the distribution of the confidences alone, without labels and before any
-calibration draw; the guarantee holds for any grid fixed in this way.
+was fixed before any calibration draw, from the distribution of the confidences; what the
+guarantee needs is that the grid not depend on the calibration sample. Confidences are stored
+with six decimals, so $1-10^{-6}$ is the finest threshold the stored data can resolve: a
+confidence at that value may be anywhere between it and 1. Separating such answers would need
+the calls repeated with the full log-probabilities kept.
 
-The \texttt{scope} prompt was not tuned on the evaluation data. On 350 requests of the
-training split (260 in scope, 90 out of scope) the prompt above was right on 80.3\% of them;
-a more lenient wording reached 83.7\%, and the lenient wording with 24 in-context examples
-83.4\%, in all cases with confidences near 1 on the errors. Folding the decision into the
+The models are addressed by the provider's aliases named above, which the provider may
+update; the requests were sent in November 2026. \texttt{\LlmUpgrade} accepts no temperature
+setting and returns at most five alternatives per token, so it was queried with its default
+sampling settings, up to 16 output tokens and the five most likely first tokens; its answer
+is read from the probabilities of the first output token, which do not depend on the sampling.
+A pilot of 257 requests with a model of a second provider,
+which states its confidence in words instead of returning token probabilities, was not
+pursued.
+
+The \texttt{scope} prompt was not tuned on the evaluation data. In a pilot on 350 requests of
+the training split (260 in scope, 90 out of scope), whose answers are not part of the released
+data, the prompt above was right on 80.3\% of them; a more lenient wording reached 83.7\%, and
+the lenient wording with 24 in-context examples 83.4\%, in all cases with confidences near 1 on
+the errors. Folding the decision into the
 first question, as a ``none of these topics'' option, sent 40\% of the out-of-scope requests
 to a topic. We therefore kept the first prompt and report LLM-3 as it is.
 
@@ -113,9 +146,8 @@ original wording, is followed by labelled examples drawn once, with a fixed seed
 training split: 26 in-scope and 14 out-of-scope requests for \texttt{scope}, four requests
 per topic for \texttt{domain}, and five per intent for each \texttt{intent} node, in random
 order and in the format ``Request: \dots\ Answer: \emph{letter}''. No example occurs in the
-evaluation pool. This took \LlmFsRequests\ requests and about 30 million prompt tokens, four
-fifths of them served from the provider's prompt cache because the examples are a fixed
-prefix. Unlike the 24-example pilot, the larger example sets raise the accuracy of
+evaluation pool. This took \LlmFsRequests\ requests; because the examples are a fixed prefix,
+most prompt tokens were served from the provider's prompt cache. Unlike the 24-example pilot, the larger example sets raise the accuracy of
 \texttt{scope} on the evaluation pool from \LlmRootAccT\% to \LlmRootAccG\%. The edit
 experiments were not repeated for the few-shot workflows.
 
@@ -146,8 +178,9 @@ asking, except the first. The agent was written once; its prompts and parameters
 The run fails when the returned entity is not a gold answer, or when the walk ends without a
 named entity. For first-error charging, a start or relation decision is marked wrong when no
 gold answer lies within the remaining number of relations of the entities it leads to; a stop
-decision when it stops without a gold answer among the entities offered, or continues
-although one has been reached; an answer decision when the entity is not a gold answer. A
+decision when it stops although none of the entities the answer decision would offer (the
+first ten named ones) is a gold answer, or walks on although a gold answer is among the named
+entities reached; an answer decision when the entity is not a gold answer. A
 failed run without a marked decision is charged to its last decision. The base agent took
 \AgentRequestsBase\ requests. For the edits, the answer decision, or the last relation
 decision, is answered by \texttt{\LlmUpgrade} instead, and the walk is continued from there
@@ -170,14 +203,17 @@ indexed by module and grid value: the charged errors that commit at that thresho
 visits that would be escalated at it. A certificate issued from all traffic has one part;
 each repair marks the routes through the edited nodes as stale in the existing parts and adds
 one part for the fresh sample. The confidence the certificate reports is one minus the sum
-of all these failure probabilities, so it falls with every repair. For the CLINC150 workflow (12 decisions, 3 modules, 11
-distinct routes in 3{,}000 runs) the certificate is 6\,kB and contains no inputs or labels.
+of all these failure probabilities, so it falls with every repair. For the example of the
+CLINC150 workflow released with the runtime (12 decisions, 3 modules; 3{,}000 runs, which show
+11 distinct routes) the certificate is 6\,kB and contains no inputs or labels.
 
 \section{Additional results}\label{app:more}
 
 Table~\ref{tab:main-massive} repeats Table~\ref{tab:main} for MASSIVE,
-Table~\ref{tab:main-llm} for the zero-shot language-model workflow LLM-2 and
-Table~\ref{tab:main-llm-fs} for the few-shot workflow LLM-3-FS.
+Tables~\ref{tab:main-llm3} and~\ref{tab:main-llm} for the zero-shot language-model workflows
+LLM-3 and LLM-2, and Tables~\ref{tab:main-llm-fs} and~\ref{tab:main-llm2-fs} for the few-shot
+workflows LLM-3-FS and LLM-2-FS. Figure~\ref{fig:edits-all} shows every edit of
+\S\ref{sec:exp-edits}, and Table~\ref{tab:edits-agent} summarises the edits of the agent.
 Table~\ref{tab:ablation} varies the design choices of the certificate.
 Table~\ref{tab:footprints} counts, on the whole population, the nodes whose count curves
 change when one node's model is replaced, for each charging rule. No curve changes outside
@@ -205,8 +241,8 @@ $\delta/5$ per bound): the bound was violated in \CoverageTwoViolations\ of
 at level $\delta$ without a union, the Clopper--Pearson bound falls below the risk in
 \CoverageSingleMeanLow--\CoverageSingleMeanHigh\% of \CoverageSingleDraws\ draws on average
 over the grid, and in at most \CoverageSingleLargest\% for one grid value, which is $\delta$
-up to the sampling error of the check: the binomial model behind the bound is exact, and the
-conservatism of the certificate is that of the union.
+up to the sampling error of the check. This is what an exact binomial model predicts; the far
+lower failure rate of the certificate comes from the union over the grid.
 
 \paragraph{Check of the deterministic statements.} Lemma~\ref{lem:charging} and
 Propositions~\ref{prop:exact}, \ref{prop:local} and~\ref{prop:footprint} involve no
@@ -235,6 +271,15 @@ Table~\ref{tab:main}.}\label{tab:main-massive}
 \begin{table}[!htb]
 \centering\footnotesize
 \setlength{\tabcolsep}{3.5pt}
+\input{tables/main_clinc_llm}
+\caption{LLM-3 (\texttt{\LlmModel} at every node, all traffic), $n=4{,}000$, $\delta=0.1$,
+\Trials\ trials, grid with the extended tail. Columns as in Table~\ref{tab:main}. At
+$\eps=2\%$ and $5\%$ only escalating every run is safe (\S\ref{sec:exp-llm}).}\label{tab:main-llm3}
+\end{table}
+
+\begin{table}[!htb]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
 \input{tables/main_clinc_llm_inscope}
 \caption{LLM-2 (\texttt{\LlmModel} at every node, in-scope traffic), $n=4{,}000$, $\delta=0.1$,
 \Trials\ trials, grid with the extended tail. Columns as in Table~\ref{tab:main}. No finite
@@ -254,6 +299,15 @@ Table~\ref{tab:main}.}\label{tab:main-llm-fs}
 \begin{table}[!htb]
 \centering\footnotesize
 \setlength{\tabcolsep}{3.5pt}
+\input{tables/main_clinc_llm_fs_inscope}
+\caption{LLM-2-FS (\texttt{\LlmModel} with in-context examples, in-scope traffic),
+$n=4{,}000$, $\delta=0.1$, \Trials\ trials, grid with the extended tail. Columns as in
+Table~\ref{tab:main}.}\label{tab:main-llm2-fs}
+\end{table}
+
+\begin{table}[!htb]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
 \input{tables/main_kg_cwq}
 \caption{The knowledge-graph agent on CWQ (\AgentNodesQ\ decisions, four roles),
 $n=4{,}000$, $\delta=0.1$, \AgentTrials\ draws, grid with the extended tail. Columns as in
@@ -268,6 +322,22 @@ $\eps=5\%$ ($n=4{,}000$ and $8{,}000$, \AblationTrials\ draws). Each block varie
 and keeps the others at their defaults; the default rows use a separate set of draws and
 differ from Tables~\ref{tab:main} and~\ref{tab:main-massive} by sampling noise. The largest
 violation rate over all cells is \AblationMaxViol\%.}\label{tab:ablation}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\linewidth]{figures/edits_all.pdf}
+\caption{Every edit of \S\ref{sec:exp-edits}: review needed to restore a certificate at
+$\eps=5\%$ as a function of the number $n'$ of fresh labelled runs (\EditTrials\ draws per
+point). Lines as in Figure~\ref{fig:edits}.}\label{fig:edits-all}
+\end{figure}
+
+\begin{table}[!htb]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\input{tables/edits_agent}
+\caption{Edits of the agent ($\eps=\AgentEditEps\%$, \EditTrials\ draws). Columns as in
+Table~\ref{tab:edits}.}\label{tab:edits-agent}
 \end{table}
 
 \begin{table}[!htb]
