@@ -720,22 +720,8 @@ pub fn verify(graph: &AnpGraph) -> VerificationReport {
 // Display — beautiful ASCII report
 // ---------------------------------------------------------------------------
 
+/// Narrowest report box; it widens to fit the longest line.
 const BOX_WIDTH: usize = 58;
-
-fn pad_line(content: &str) -> String {
-    let visible_len = strip_ansi_len(content);
-    if visible_len >= BOX_WIDTH - 4 {
-        format!("\u{2551}  {}\u{2551}", content)
-    } else {
-        let padding = BOX_WIDTH - 4 - visible_len;
-        format!("\u{2551}  {}{}\u{2551}", content, " ".repeat(padding))
-    }
-}
-
-/// Approximate visible character length (ignoring nothing here — no ANSI).
-fn strip_ansi_len(s: &str) -> usize {
-    s.chars().count()
-}
 
 impl fmt::Display for CheckStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -749,47 +735,38 @@ impl fmt::Display for CheckStatus {
 
 impl fmt::Display for VerificationReport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let top = format!("\u{2554}{}\u{2557}", "\u{2550}".repeat(BOX_WIDTH - 2));
-        let mid = format!("\u{2560}{}\u{2563}", "\u{2550}".repeat(BOX_WIDTH - 2));
-        let bot = format!("\u{255a}{}\u{255d}", "\u{2550}".repeat(BOX_WIDTH - 2));
+        // The sections of the report; a rule is drawn between two sections.
+        let mut sections: Vec<Vec<String>> = Vec::new();
 
-        // Header
-        writeln!(f, "{}", top)?;
-        writeln!(f, "{}", pad_line("ANP Graph Verification Report"))?;
-        writeln!(f, "{}", pad_line(&format!("Graph: {}", self.graph_name)))?;
-        writeln!(f, "{}", mid)?;
+        sections.push(vec![
+            "ANP Graph Verification Report".to_string(),
+            format!("Graph: {}", self.graph_name),
+        ]);
 
-        // Checks
-        for check in &self.checks {
-            let summary = if check.details.is_empty() {
-                String::new()
-            } else {
-                check.details[0].clone()
-            };
-            let line = format!("{:<6} {:<16} {}", check.status, check.name, summary);
-            writeln!(f, "{}", pad_line(&line))?;
-        }
+        sections.push(
+            self.checks
+                .iter()
+                .map(|check| {
+                    let summary = check.details.first().map(String::as_str).unwrap_or("");
+                    let status = check.status.to_string();
+                    format!("{:<6} {:<16} {}", status, check.name, summary)
+                        .trim_end()
+                        .to_string()
+                })
+                .collect(),
+        );
 
-        // Metrics
-        writeln!(f, "{}", mid)?;
-        writeln!(f, "{}", pad_line("Metrics"))?;
-        writeln!(
-            f,
-            "{}",
-            pad_line(&format!(
+        let mut metrics = vec![
+            "Metrics".to_string(),
+            format!(
                 "  Nodes: {}  Edges: {}  Depth: {}",
                 self.metrics.node_count, self.metrics.edge_count, self.metrics.max_depth
-            ))
-        )?;
-        writeln!(
-            f,
-            "{}",
-            pad_line(&format!(
+            ),
+            format!(
                 "  Parallelism: {:.2}  Branching: {:.2}",
                 self.metrics.parallelism_score, self.metrics.branching_factor
-            ))
-        )?;
-
+            ),
+        ];
         let mut resources = Vec::new();
         if self.metrics.has_network_nodes {
             resources.push(format!("Conns: ~{}", self.metrics.estimated_connections));
@@ -801,26 +778,37 @@ impl fmt::Display for VerificationReport {
             resources.push("State: yes".to_string());
         }
         if !resources.is_empty() {
-            writeln!(f, "{}", pad_line(&format!("  {}", resources.join("  "))))?;
+            metrics.push(format!("  {}", resources.join("  ")));
         }
+        sections.push(metrics);
 
-        // Verdict
-        writeln!(f, "{}", mid)?;
-        if self.overall_pass {
-            writeln!(
-                f,
-                "{}",
-                pad_line("VERIFIED \u{2713}  Graph is provably correct")
-            )?;
+        sections.push(vec![if self.overall_pass {
+            "VERIFIED \u{2713}  Graph is provably correct".to_string()
         } else {
-            writeln!(
-                f,
-                "{}",
-                pad_line("FAILED \u{2717}  Graph has verification errors")
-            )?;
+            "FAILED \u{2717}  Graph has verification errors".to_string()
+        }]);
+
+        // Two spaces of margin on each side of the longest line.
+        let longest = sections
+            .iter()
+            .flatten()
+            .map(|line| line.chars().count())
+            .max()
+            .unwrap_or(0);
+        let inner = (longest + 4).max(BOX_WIDTH - 2);
+        let rule = "\u{2550}".repeat(inner);
+
+        writeln!(f, "\u{2554}{}\u{2557}", rule)?;
+        for (i, section) in sections.iter().enumerate() {
+            if i > 0 {
+                writeln!(f, "\u{2560}{}\u{2563}", rule)?;
+            }
+            for line in section {
+                let padding = " ".repeat(inner - 2 - line.chars().count());
+                writeln!(f, "\u{2551}  {}{}\u{2551}", line, padding)?;
+            }
         }
-        write!(f, "{}", bot)?;
-        Ok(())
+        write!(f, "\u{255a}{}\u{255d}", rule)
     }
 }
 

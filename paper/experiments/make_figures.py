@@ -22,9 +22,22 @@ TITLE = {"clinc": "CLINC150 (12 decisions)", "massive": "MASSIVE (21 decisions)"
          "clinc_llm_fs": "LLM-3-FS (12 decisions)", "clinc_llm_fs_inscope": "LLM-2-FS (11 decisions)",
          "clinc_llm_claude": "LLM-3-C (12 decisions)", "clinc_llm_claude_inscope": "LLM-2-C (11 decisions)",
          "kg_webqsp": "WebQSP (7 decisions)", "kg_cwq": "CWQ (9 decisions)"}
-KIND = {"leaf": "leaf edit", "middle": "middle edit", "root": "root edit", "upgrade": "leaf, newer LLM",
+KIND = {"leaf": "leaf", "middle": "middle", "root": "root", "upgrade": "leaf, newer LLM",
         "classifier": "leaf, trained classifier", "answer": "answer step, newer LLM",
-        "late": "last relation, newer LLM"}
+        "late": "last relation, newer LLM", "leaf_poor": "leaf, poor model", "middle_poor": "middle, poor model",
+        "middle_overconfident": "middle, poor and overconfident", "leaf_split": "leaf split in two levels"}
+# The edits drawn in the main figure; the others are in the appendix figure and in the table.
+MAIN_EDITS = {"clinc": ["leaf", "leaf_split"], "massive": ["leaf", "middle_overconfident"],
+              "clinc_llm_inscope": ["upgrade"]}
+
+
+def camel(kind):
+    return "".join(part.capitalize() for part in kind.split("_"))
+
+
+# TeX macro names cannot hold digits: targets in percent are spelled out.
+PERCENT_NAME = {2: "Two", 4: "Four", 5: "Five", 6: "Six", 8: "Eight", 10: "Ten", 15: "Fifteen", 20: "Twenty",
+                25: "TwentyFive"}
 STYLE = {  # label, colour, linestyle, marker
     "global-e2e": ("Shared threshold, end-to-end", "#7f7f7f", "--", "s"),
     "e2e-pareto": ("End-to-end Pareto testing", "#000000", "-", "o"),
@@ -33,6 +46,7 @@ STYLE = {  # label, colour, linestyle, marker
     "min-node": ("Least-confident, per node", "#1f77b4", "-", "^"),
     "min-level": ("Least-confident, per level", "#2ca02c", "-", "D"),
     "min-global": ("Least-confident, shared", "#9467bd", ":", "P"),
+    "global-e2e-listed": ("Shared threshold, $\\delta/5$ per listed target", "#8c564b", "--", "*"),
 }
 
 
@@ -57,7 +71,7 @@ def table_main(res):
     rows = [("fixed-0.7", "Fixed threshold 0.7", "none"),
             ("per-node-selective", "Per-node selective risk", "none"),
             ("plug-in", "Plug-in (no confidence bound)", "none"),
-            ("global-e2e", "Shared threshold, end-to-end LTT", "fixed"),
+            ("global-e2e", "Shared threshold, fixed-sequence (LTT)", "fixed"),
             ("e2e-pareto", "End-to-end Pareto testing", "fixed"),
             ("e2e-uniform", "End-to-end, uniform over grid", "uniform"),
             ("tf-node", "Teacher-forced, per node", "uniform"),
@@ -117,7 +131,9 @@ def fig_posthoc(res):
     fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.3), sharey=True)
     for ax, (name, data) in zip(axes, res["data"].items()):
         eps = [100 * e for e in data["eps"]]
-        for m in ["global-e2e", "e2e-pareto", "min-node", "min-level"]:
+        for m in ["global-e2e", "global-e2e-listed", "e2e-pareto", "min-node", "min-level"]:
+            if m not in data:
+                continue
             label, colour, ls, marker = STYLE[m]
             ax.plot(eps, [100 * r for r in data[m]["review"]], color=colour, ls=ls, marker=marker, ms=3.5,
                     lw=1.1, label=f"{label} ({pct(data[m]['any_violation'])}%)")
@@ -131,51 +147,87 @@ def fig_posthoc(res):
     fig.savefig(os.path.join(FIG, "posthoc.pdf"), metadata=NO_DATE)
 
 
-def fig_edits(res, out="edits.pdf"):
-    names = list(res["data"])
-    fig, axes = plt.subplots(len(names), 3, figsize=(6.8, 1.7 * len(names)), sharey=True, squeeze=False)
-    legend_done = False
-    lines = {"scratch: e2e-pareto": ("From scratch: Pareto testing", "#000000", "-", "o"),
-             "scratch: min-level": ("From scratch: least-confident, level", "#2ca02c", "--", "D"),
-             "local: min-level": ("Edit-local (ours)", "#d62728", "-", "^")}
-    if out != "edits.pdf":   # the modules of an agent are roles
-        lines = {m: (label.replace(", level", ", role"), *rest) for m, (label, *rest) in lines.items()}
-    for i, name in enumerate(names):
-        kinds = list(res["data"][name]["edits"])
-        for j in range(3):
-            ax = axes[i][j]
-            kind = kinds[j] if j < len(kinds) else None
-            info = res["data"][name]["edits"].get(kind)
-            if info is None:
-                ax.axis("off")
-                if not legend_done:
-                    ax.legend(*axes[0][0].get_legend_handles_labels(), fontsize=6.5, loc="center")
-                    legend_done = True
-                continue
-            sizes = sorted(info["sizes"], key=int)
-            for m, (label, colour, ls, marker) in lines.items():
-                ax.plot([int(s) for s in sizes], [100 * info["sizes"][s][m]["review_mean"] for s in sizes],
-                        color=colour, ls=ls, marker=marker, ms=3.5, lw=1.1, label=label)
-            ref = info["sizes"][sizes[-1]]["rerun: min-level"]["review_mean"]
-            ax.axhline(100 * ref, color="#7f7f7f", lw=0.8, ls=":", label="Re-run all stored inputs")
-            ax.set_xscale("log")
-            ax.set_xticks([int(s) for s in sizes])
-            ax.set_xticklabels(sizes, fontsize=6.5)
-            ax.minorticks_off()
-            ax.set_title(f"{TITLE[name].split(' ')[0]}: {KIND[kind]} ({pct(info['traffic_share'], 0)}%)",
-                         fontsize=7.5)
-            if i == len(names) - 1:
-                ax.set_xlabel("fresh labelled runs $m$")
-            if j == 0:
-                ax.set_ylabel("human review (%)")
-    fig.tight_layout()
-    fig.savefig(os.path.join(FIG, out), metadata=NO_DATE)
-    if out != "edits.pdf":
-        return
+EDIT_LINES = {"scratch: e2e-pareto": ("From scratch: Pareto testing", "#000000", "-", "o"),
+              "scratch: shared": ("From scratch: shared threshold (LTT)", "#7f7f7f", "--", "s"),
+              "scratch: min-level": ("From scratch: least-confident, level", "#2ca02c", "--", "D"),
+              "local: min-level": ("Edit-local, level (ours)", "#d62728", "-", "^"),
+              "local: min-global": ("Edit-local, shared (ours)", "#9467bd", "-", "P")}
 
+
+def fig_edits(res, out="edits.pdf", panels=None, ncols=3):
+    """One panel per edit; panels = [(workflow, edit), ...] (default: all edits)."""
+    agent = out.startswith("edits_agent")
+    panels = panels or [(n, k) for n in res["data"] for k in res["data"][n]["edits"]]
+    rows = -(-len(panels) // ncols)
+    spare = len(panels) < rows * ncols   # the legend goes into an empty panel, else below
+    fig, axes = plt.subplots(rows, ncols, figsize=(6.8, 1.75 * rows + (0.1 if spare else 0.45)), sharey=True,
+                             squeeze=False)
+    lines = {m: ((label.replace(", level", ", role") if agent else label), *rest)
+             for m, (label, *rest) in EDIT_LINES.items()}
+    for idx, ax in enumerate(axes.flat):
+        if idx >= len(panels):
+            ax.axis("off")
+            continue
+        name, kind = panels[idx]
+        info = res["data"][name]["edits"][kind]
+        sizes = sorted(info["sizes"], key=int)
+        for m, (label, colour, ls, marker) in lines.items():
+            if m in info["sizes"][sizes[0]]:
+                ax.plot([int(x) for x in sizes], [100 * info["sizes"][x][m]["review_mean"] for x in sizes],
+                        color=colour, ls=ls, marker=marker, ms=3.2, lw=1.0, label=label)
+        ref = info["sizes"][sizes[-1]]["rerun: shared"]["review_mean"]
+        ax.axhline(100 * ref, color="#7f7f7f", lw=0.8, ls=":", label="Re-run stored inputs (shared, $n'=1000$)")
+        ax.set_xscale("log")
+        ax.set_xticks([int(x) for x in sizes])
+        ax.set_xticklabels(sizes, fontsize=6.5)
+        ax.minorticks_off()
+        ax.set_title(f"{TITLE[name].split(' ')[0]}: {KIND[kind]} ({pct(info['traffic_share'], 0)}%)", fontsize=7)
+        if idx >= len(panels) - ncols:
+            ax.set_xlabel("fresh labelled runs $n'$")
+        if idx % ncols == 0:
+            ax.set_ylabel("human review (%)")
+    handles, labels = axes.flat[0].get_legend_handles_labels()
+    if spare:
+        axes.flat[len(panels)].legend(handles, labels, fontsize=6.3, loc="center", frameon=False)
+        fig.tight_layout()
+    else:
+        fig.legend(handles, labels, fontsize=6.3, loc="lower center", ncol=3)
+        fig.tight_layout(rect=(0, 0.42 / (1.75 * rows + 0.45) + 0.06, 1, 1))
+    fig.savefig(os.path.join(FIG, out), metadata=NO_DATE)
+
+
+def table_edits(res, out="edits.tex"):
+    """Every edit: what it does to the workflow, what the unrepaired certificate does, and the
+    review needed to restore the certificate with m = 100 and m = 1000 fresh labels."""
     rows = []
-    for name in names:
-        for kind, info in res["data"][name]["edits"].items():
+    for name, d in res["data"].items():
+        for kind, info in d["edits"].items():
+            sz = info["sizes"]
+            stale = sz["100"]["stale: min-level"]
+            cell = lambda m, size: pct(sz[size][m]["review_mean"])
+            viol = max(sz[x][m]["violation"] for x in sz for m in sz[x] if m.startswith("local"))
+            sizes = " & ".join(f"{cell('scratch: shared', s)} & {cell('local: min-global', s)} & "
+                               f"{cell('local: min-level', s)}" for s in ("100", "1000"))
+            rows.append(f"{TITLE[name].split(' ')[0]} & {KIND[kind]} & {pct(info['traffic_share'], 0)} & "
+                        f"{pct(info['error_before'])}$\\to${pct(info['error_after'])} & "
+                        f"{pct(stale['risk_mean'])} & {pct(stale['violation'], 0)} & {sizes} & {pct(viol, 0)} \\\\")
+    open(os.path.join(TAB, out), "w").write(
+        "\\begin{tabular}{llrrrrrrrrrrr}\n\\toprule\n"
+        " & & & & \\multicolumn{2}{c}{No repair} & \\multicolumn{3}{c}{$n'=100$} & "
+        "\\multicolumn{3}{c}{$n'=1{,}000$} & \\\\\n"
+        "\\cmidrule(lr){5-6}\\cmidrule(lr){7-9}\\cmidrule(lr){10-12}\n"
+        "Workflow & Edit & Traffic & Error & risk & viol. & scratch & local & local & scratch & local & local & "
+        "local \\\\\n"
+        " & & (\\%) & (\\%) & (\\%) & (\\%) & shared & shared & level & shared & shared & level & viol. \\\\\n"
+        "\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
+
+
+def table_footprints(res):
+    rows = []
+    for name, d in res["data"].items():
+        for kind, info in d["edits"].items():
+            if info.get("added") or info.get("tf_changed") is None:
+                continue   # the footprints are stated for a model replacement
             rows.append(f"{TITLE[name].split(' ')[0]} & {KIND[kind]} & {pct(info['traffic_share'], 0)} & "
                         f"{len(info['tf_changed'])} & {len(info['fd_changed'])} ({len(info['fd_predicted'])}) & "
                         f"{len(info['min_changed'])} \\\\")
@@ -183,6 +235,14 @@ def fig_edits(res, out="edits.pdf"):
         "\\begin{tabular}{llrrrr}\n\\toprule\n"
         "Workflow & Edited node & Traffic (\\%) & TF & FE & LC \\\\\n\\midrule\n" + "\n".join(rows)
         + "\n\\bottomrule\n\\end{tabular}\n")
+
+
+def edit_figures(res):
+    panels = [(n, k) for n, kinds in MAIN_EDITS.items() if n in res["data"] for k in kinds]
+    fig_edits(res, "edits.pdf", panels, ncols=len(panels) if len(panels) <= 3 else 3)
+    fig_edits(res, "edits_all.pdf")
+    table_edits(res)
+    table_footprints(res)
 
 
 def fig_synth(res):
@@ -273,10 +333,15 @@ def numbers():
                 out[f"FdRatio{tag}"] = f"{ratio:.1f}"
                 out[f"FdMass{tag}"] = pct(r["fd_mass_mean"])
                 out[f"RescuedShare{tag}"] = pct(1 - r["risk_mean"] / r["fd_mass_mean"], 0)
+            for e, en in eps_name.items():   # the same overstatement at every target
+                r = d["results"][f"{e}|global-e2e"]
+                if r["risk_mean"] > 0:
+                    out[f"FdRatio{tag}{en}"] = f"{r['fd_mass_mean'] / r['risk_mean']:.1f}"
         out["FdOverstateMin"], out["FdOverstateMax"] = f"{min(ratios):.1f}", f"{max(ratios):.1f}"
-        se = lambda keep: f"{100 * max(r['review_sd'] / r['trials'] ** 0.5 for n in ('clinc', 'massive') for k, r in main['data'][n]['results'].items() if keep(k)):.1f}"
+        se = lambda keep, names=("clinc", "massive"): f"{100 * max(r['review_sd'] / r['trials'] ** 0.5 for n in names for k, r in main['data'][n]['results'].items() if keep(k)):.1f}"
         out["MaxSeReview"] = se(lambda k: True)
         out["MaxSeReviewFive"] = se(lambda k: k.startswith("0.05|"))
+        out["MaxSeReviewLlm"] = se(lambda k: True, [n for n in main["data"] if n.startswith("clinc_llm")])
         certified = [m for m in meth if m not in ("fixed-0.7", "per-node-selective", "plug-in")]
         worst = lambda names: pct(max(main["data"][n]["results"][f"{e}|{m}"]["violation"]
                                       for n in names for e in eps_name for m in certified),
@@ -292,29 +357,61 @@ def numbers():
     if post:
         for name, d in post["data"].items():
             for m, mn in [("min-level", "LClevel"), ("min-node", "LCnode"), ("global-e2e", "Shared"),
-                          ("e2e-pareto", "Pareto")]:
+                          ("e2e-pareto", "Pareto"), ("global-e2e-listed", "Listed")]:
                 out[f"AnyViol{ds[name]}{mn}"] = pct(d[m]["any_violation"])
+                out[f"MaxPerEpsViol{ds[name]}{mn}"] = pct(max(d[m]["per_eps_violation"]))
+                for e, review in zip(d["eps"], d[m]["review"]):
+                    out[f"Posthoc{ds[name]}{mn}{PERCENT_NAME[round(100 * e)]}"] = pct(review)
+        # Per-level certificate against a shared threshold at delta/5 per listed target.
+        gaps = [lv - li for d in post["data"].values()
+                for lv, li in zip(d["min-level"]["review"], d["global-e2e-listed"]["review"])]
+        out["PosthocLevelOverListedMax"] = pct(max(gaps))
+        out["PosthocListedOverLevelMax"] = pct(-min(gaps))
+        out["PosthocListedCostMax"] = pct(max(li - sh for d in post["data"].values()
+                                              for li, sh in zip(d["global-e2e-listed"]["review"], d["global-e2e"]["review"])))
         out["PosthocTrials"] = str(post["trials"])
     edits = load("edits")
     if edits:
         size_name = {"100": "Hundred", "250": "TwoFifty", "500": "FiveHundred", "1000": "Thousand"}
-        mm = {"scratch: e2e-pareto": "Scratch", "scratch: min-level": "ScratchLC", "local: min-level": "Local",
-              "local: min-node": "LocalNode", "rerun: e2e-pareto": "RerunPareto", "rerun: min-level": "Rerun"}
-        worst = 0.0
+        mm = {"scratch: e2e-pareto": "Scratch", "scratch: min-level": "ScratchLC", "scratch: shared": "ScratchShared",
+              "local: min-level": "Local", "local: min-node": "LocalNode", "local: min-global": "LocalShared",
+              "rerun: e2e-pareto": "RerunPareto", "rerun: min-level": "Rerun", "rerun: shared": "RerunShared",
+              "stale: min-level": "Stale"}
+        worst, worst_scratch = 0.0, 0.0
         for name, d in edits["data"].items():
             for kind, info in d["edits"].items():
-                out[f"EditShare{ds[name]}{kind.capitalize()}"] = pct(info["traffic_share"], 0)
+                key = ds[name] + camel(kind)
+                out[f"EditShare{key}"] = pct(info["traffic_share"], 0)
+                out[f"EditErrBefore{key}"] = pct(info["error_before"])
+                out[f"EditErrAfter{key}"] = pct(info["error_after"])
+                stale = info["sizes"]["100"]["stale: min-level"]
+                out[f"EditStaleViol{key}"] = pct(stale["violation"], 0)
+                out[f"EditStaleRisk{key}"] = pct(stale["risk_mean"])
                 for size, sn in size_name.items():
                     for m, mn in mm.items():
                         r = info["sizes"][size][m]
-                        out[f"Edit{ds[name]}{kind.capitalize()}{mn}{sn}"] = pct(r["review_mean"])
+                        out[f"Edit{key}{mn}{sn}"] = pct(r["review_mean"])
                         if mn.startswith("Local"):
                             worst = max(worst, r["violation"])
+                        if m.startswith("scratch") and m != "scratch: e2e-pareto":
+                            worst_scratch = max(worst_scratch, r["violation"])
+        # Edit-local (one shared module) against a shared threshold recalibrated from scratch,
+        # over the edits of the routing workflows whose node carries at most a quarter of the traffic.
+        quiet = [info["sizes"] for name in ("clinc", "massive") if name in edits["data"]
+                 for info in edits["data"][name]["edits"].values() if info["traffic_share"] <= 0.25]
+        if quiet:
+            diff = lambda sz, s: 100 * (sz[s]["scratch: shared"]["review_mean"] - sz[s]["local: min-global"]["review_mean"])
+            gain = [diff(sz, "100") for sz in quiet]
+            lag = [-diff(sz, "1000") for sz in quiet]
+            out["EditGainHundredMin"], out["EditGainHundredMax"] = f"{min(gain):.1f}", f"{max(gain):.1f}"
+            out["EditLagThousandMin"], out["EditLagThousandMax"] = f"{min(lag):.1f}", f"{max(lag):.1f}"
         out["EditMaxViolLocal"] = pct(worst, 0)
+        out["EditMaxViolScratch"] = pct(worst_scratch, 0)
         out["EditM"] = "100"
-        for name, key in [("clinc", "EditLocalClinc"), ("massive", "EditLocalMassive")]:
-            leaf = edits["data"][name]["edits"]["leaf"]["sizes"]["100"]["local: min-level"]
-            out[key] = pct(leaf["review_mean"], 0)
+        for name, tag in [("clinc", "Clinc"), ("massive", "Massive")]:
+            leaf = edits["data"][name]["edits"]["leaf"]["sizes"]["100"]
+            out["EditLocal" + tag] = pct(leaf["local: min-global"]["review_mean"], 0)
+            out["EditScratch" + tag] = pct(leaf["scratch: shared"]["review_mean"], 0)
         out["EditTrials"] = str(edits["trials"])
     stats = load("llmstats")
     if stats:
@@ -386,6 +483,8 @@ def numbers():
             out[f"AgentDecisionsMax{tag}"] = str(d["decisions_max"])
             out[f"AgentRoutes{tag}"] = str(d["routes"])
             out[f"AgentSaturated{tag}"] = pct(d["saturated_share"], 0)
+            for role, share in d.get("saturated_by_role", {}).items():
+                out[f"AgentSaturated{tag}{role.capitalize()}"] = pct(share, 0)
             out[f"AgentDefaultRisk{tag}"] = pct(d["at_default"]["risk"])
             out[f"AgentDefaultReview{tag}"] = pct(d["at_default"]["review"])
             out[f"AgentTopRisk{tag}"] = pct(d["at_top"]["risk"])
@@ -422,15 +521,17 @@ def numbers():
     if post:
         for name, d in post["data"].items():
             for m, mn in [("min-level", "LClevel"), ("min-node", "LCnode"), ("global-e2e", "Shared"),
-                          ("e2e-pareto", "Pareto")]:
+                          ("e2e-pareto", "Pareto"), ("global-e2e-listed", "Listed")]:
                 out[f"AnyViol{tags[name]}{mn}"] = pct(d[m]["any_violation"])
+                for e, review in zip(d["eps"], d[m]["review"]):
+                    out[f"Posthoc{tags[name]}{mn}{PERCENT_NAME[round(100 * e)]}"] = pct(review)
     edits = load("edits_agent")
     if edits:
         worst = 0.0
         for name, d in edits["data"].items():
             out["AgentEditEps"] = pct(d["eps"], 0)
             for kind, info in d["edits"].items():
-                key = tags[name] + kind.capitalize()
+                key = tags[name] + camel(kind)
                 out[f"EditShare{key}"] = pct(info["traffic_share"], 0)
                 out[f"EditErrBefore{key}"] = pct(info["error_before"])
                 out[f"EditErrAfter{key}"] = pct(info["error_after"])
@@ -440,6 +541,7 @@ def numbers():
                         out[f"Edit{key}{mn}{sn}"] = pct(r["review_mean"])
                         if mn.startswith("Local"):
                             worst = max(worst, r["violation"])
+                out[f"EditStaleViol{key}"] = pct(info["sizes"]["100"]["stale: min-level"]["violation"], 0)
         out["EditMaxViolLocalAgent"] = pct(worst, 0)
     cov = load("coverage")
     if cov:
@@ -459,6 +561,15 @@ def numbers():
         out["CoverageSingleMeanLow"] = pct(min(x["mean_violation_rate"] for x in single.values()))
         out["CoverageSingleMeanHigh"] = pct(max(x["mean_violation_rate"] for x in single.values()))
         out["CoverageSingleLargest"] = pct(max(x["largest_violation_rate"] for x in single.values()))
+        stale = cov.get("stale", {})
+        for key, x in stale.items():
+            name, kind = key.split("|")
+            tag = {"clinc": "C", "massive": "M", "clinc_llm_inscope": "L", "kg_webqsp": "W", "kg_cwq": "Q"}[name]
+            out[f"CoverageStale{tag}{camel(kind)}"] = pct(x["violation_rate"], 0)
+        comparable = [x["violation_rate"] for key, x in stale.items()
+                      if key.split("|")[1] in ("leaf", "middle", "root", "upgrade", "classifier", "late", "answer")]
+        if comparable:
+            out["CoverageStaleMaxComparable"] = pct(max(comparable), 0)
         two = cov.get("two_edits", {})
         if two:
             out["CoverageTwoConfigs"] = str(len(two))
@@ -487,8 +598,10 @@ if __name__ == "__main__":
     numbers()
 
     for name, fn in [("main", table_main), ("nsweep", fig_nsweep), ("posthoc", fig_posthoc),
-                     ("edits", fig_edits), ("synth", fig_synth), ("ablation", table_ablation),
-                     ("main_agent", table_main), ("edits_agent", lambda r: fig_edits(r, "edits_agent.pdf"))]:
+                     ("edits", edit_figures), ("synth", fig_synth), ("ablation", table_ablation),
+                     ("main_agent", table_main),
+                     ("edits_agent", lambda r: (fig_edits(r, "edits_agent.pdf", ncols=2),
+                                                table_edits(r, "edits_agent.tex")))]:
         res = load(name)
         if res is None:
             print("missing", name)

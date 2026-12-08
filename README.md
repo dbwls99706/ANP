@@ -140,14 +140,14 @@ From a REST API to a real-time dashboard to an autonomous AI agent — 104 nodes
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) 1.75+
+- [Rust](https://rustup.rs/), latest stable
 - `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (for AI nodes and `anp prompt`)
 
 ### Build & Run
 
 ```bash
 git clone https://github.com/dbwls99706/ANP.git && cd ANP
-cargo build
+cargo install --path crates/anp-cli   # installs the `anp` command
 
 # Hello world
 anp run examples/hello.anp.json
@@ -162,6 +162,9 @@ anp run examples/ai_chatbot.anp.json
 # Autonomous AI agent
 anp run examples/ai_agent.anp.json
 ```
+
+A step-by-step walkthrough of nine demos, with the expected output of every command, is in
+[DEMO_GUIDE_EN.md](DEMO_GUIDE_EN.md) ([한국어](DEMO_GUIDE.md)).
 
 ### Generate from Prompt
 
@@ -214,8 +217,16 @@ A trace line lists the decisions of one run with every node committing, in order
 `{"steps": [{"node": "scope", "confidence": 0.93, "correct": true}, ...]}`. `correct` says
 whether the decision matches the ground truth; only the first `false` of a run matters.
 For runs that are only labelled by their outcome, as with an agent that can reach its goal in
-several ways, mark the last decision of a failed run `"correct": false` and keep the default
-`--rule min`, which charges the least confident decision and needs no label per step.
+several ways, leave `correct` out and add `"failed": true` to the line of a failed run:
+`{"steps": [...], "failed": true}`. The default `--rule min` charges the least confident
+decision and needs no label per step. With such runs, and with runs of which no decision is
+labelled wrong, the certificate also covers the processing that computes the result after
+each decision.
+
+After an edit, `--edited` must name every decision node that `anp verify --risk` reports as
+changed, removed ones included; `anp certify` refuses the repair otherwise. A step that can
+stop a run or send it elsewhere, such as a `conditional`, a `validate` node or any node
+wired from a port other than `default`, counts as part of the decision before it.
 The example traces are real model outputs on CLINC150. The method and its evaluation are
 described in [`paper/`](paper/).
 

@@ -53,7 +53,12 @@ def table_path(name):
 
 def load(name, swap=None):
     """Load a workflow; swap = nodes whose model is replaced by an alternative one, given
-    as node indices (alternative "alt") or (node, alternative) pairs."""
+    as node indices (alternative "alt") or (node, alternative) pairs. The alternative
+    "split" is the structural edit of prep_data.py: the node becomes a decision between
+    groups of its choices, followed by a decision within the group (new nodes, appended).
+    A suffix "+sharp" makes the replacement overconfident: its confidence p becomes
+    p^3 / (p^3 + (1 - p)^3), which keeps the order of the confidences and pushes them
+    towards 0 and 1."""
     d = np.load(table_path(name))
     if name.startswith("kg_"):
         # Stored as free runs. An edited agent is a second set of runs on the same questions.
@@ -61,14 +66,57 @@ def load(name, swap=None):
         suffix = "".join(f"__{alt}" for _, alt in swap or [])
         k = len(d["nodes"])
         tr = rc.Traces(d["path_node" + suffix].astype(np.int32), d["path_conf" + suffix].astype(float),
-                       d["dev_pos" + suffix].astype(np.int32), k)
+                       d["dev_pos" + suffix].astype(np.int32), k, labelled=False)
         later = np.array([[u if u > v else -1 for u in range(k)] for v in range(k)])  # the loop is unrolled
         return tr, later
     pred, conf = d["pred"].astype(int).copy(), d["conf"].astype(float).copy()
+    truth, nxt = d["truth"].astype(int).copy(), d["nxt"].astype(int).copy()
     for item in swap or []:
         v, alt = item if isinstance(item, tuple) else (item, "alt")
+        if alt == "split":
+            assert v == int(d["split_node"])
+            k = pred.shape[1]
+            new = k + np.arange(3)
+            pred = np.c_[pred, d["split_pred"][:, 1:]]
+            conf = np.c_[conf, d["split_conf"][:, 1:]]
+            truth = np.c_[truth, d["split_truth"][:, 1:]]
+            pred[:, v], conf[:, v], truth[:, v] = d["split_pred"][:, 0], d["split_conf"][:, 0], d["split_truth"][:, 0]
+            nxt = np.r_[nxt, np.full((3, nxt.shape[1]), -2)]
+            nxt[v] = -2
+            nxt[v, :3] = new
+            nxt[new, :5] = -1
+            continue
+        alt, _, sharp = alt.partition("+")
         pred[:, v], conf[:, v] = d[f"pred_{alt}"][:, v], d[f"conf_{alt}"][:, v]
-    return rc.traces_from_tables(pred, conf, d["truth"].astype(int), d["nxt"].astype(int)), d["nxt"].astype(int)
+        if sharp:
+            conf[:, v] = conf[:, v] ** 3 / (conf[:, v] ** 3 + (1 - conf[:, v]) ** 3)
+    return rc.traces_from_tables(pred, conf, truth, nxt), nxt
+
+
+def widen(tr, k, width):
+    """The same traces in a workflow with k nodes and routes of up to `width` steps."""
+    if tr.n_nodes == k and tr.path_node.shape[1] == width:
+        return tr
+    pad = ((0, 0), (0, width - tr.path_node.shape[1]))
+    cols = lambda a, fill: None if a is None else np.pad(a, ((0, 0), (0, k - a.shape[1])), constant_values=fill)
+    return rc.Traces(np.pad(tr.path_node, pad, constant_values=-1), np.pad(tr.path_conf, pad, constant_values=1.0),
+                     tr.dev_pos, k, cols(tr.tf_on, False), cols(tr.tf_wrong, False), cols(tr.tf_conf, 0.0),
+                     tr.labelled)
+
+
+_PAIRS = {}
+
+
+def edit_pair(name, edit):
+    """Traces of the workflow before and after an edit, on a common set of node indices,
+    the successor table of the edited workflow and the nodes the edit added."""
+    if (name, edit) not in _PAIRS:
+        pop0, _ = population(name)
+        pop1, nxt = population(name, (edit,))
+        width = max(pop0.path_node.shape[1], pop1.path_node.shape[1])
+        _PAIRS[(name, edit)] = (widen(pop0, pop1.n_nodes, width), widen(pop1, pop1.n_nodes, width), nxt,
+                                list(range(pop0.n_nodes, pop1.n_nodes)))
+    return _PAIRS[(name, edit)]
 
 
 def levels(tr):
@@ -241,6 +289,10 @@ def _posthoc_trial(args):
         res[(eps, "global-e2e")] = (pop.risk(tau), pop.review(tau))
         tau = rc.e2e_pareto(cal, eps, DELTA, np.random.default_rng(split_seed))
         res[(eps, "e2e-pareto")] = (pop.risk(tau), pop.review(tau))
+        # The shared threshold tested once per listed target at delta / (number of targets):
+        # valid for all listed targets at once, but for no other target.
+        tau = rc.global_threshold(cal, eps, DELTA / len(sweep))
+        res[(eps, "global-e2e-listed")] = (pop.risk(tau), pop.review(tau))
     return res
 
 
@@ -249,7 +301,7 @@ def exp_posthoc(trials, names=("clinc", "massive"), sweep=SWEEP):
     for name in names:
         res = collect([(name, DEFAULT_N[name], 20_000 + s, sweep) for s in range(trials)], _posthoc_trial)
         out[name] = {}
-        for m in ["min-level", "min-node", "global-e2e", "e2e-pareto"]:
+        for m in ["min-level", "min-node", "global-e2e", "e2e-pareto", "global-e2e-listed"]:
             viol = np.array([[r[(e, m)][0] > e + 1e-12 for e in sweep] for r in res])
             out[name][m] = dict(any_violation=float(viol.any(axis=1).mean()),
                                 per_eps_violation=[float(v) for v in viol.mean(axis=0)],
@@ -266,8 +318,7 @@ def exp_posthoc(trials, names=("clinc", "massive"), sweep=SWEEP):
 def _edit_trial(args):
     name, edit, n0, m_new, eps, seed = args
     w = edit[0] if isinstance(edit, tuple) else edit
-    pop0, nxt = population(name)
-    pop1, _ = population(name, (edit,))
+    pop0, pop1, nxt, added = edit_pair(name, edit)
     k = pop1.n_nodes
     rng = np.random.default_rng(seed)
     lv = groups(name, pop1)
@@ -286,15 +337,24 @@ def _edit_trial(args):
     fresh_any = pop1.subset(i_any)
     res["scratch: e2e-pareto"] = score(rc.e2e_pareto(fresh_any, eps, DELTA, rng))
     res["scratch: min-level"] = score(rc.select(fresh_any, eps, DELTA, mode="min", modules=lv)[0])
+    res["scratch: shared"] = score(rc.global_threshold(fresh_any, eps, DELTA))
+    # (d) No repair: the thresholds of the old certificate, kept on the edited workflow; nodes
+    # the edit added take the threshold of the node they replace.
+    old = pop0.subset(i_old)
+    stale = rc.select(old, eps, DELTA, mode="min", modules=groups(name, population(name)[0]))[0]
+    stale[added] = stale[w]
+    res["stale: min-level"] = score(stale)
     # (b) Keep the old certificate for the untouched traffic, spend the labels on the rest.
-    for label, modules in [("local: min-level", lv), ("local: min-node", None)]:
-        cert, review_fn = rc.certify_after_edit(pop0.subset(i_old), pop1.subset(i_hit), [w], DELTA,
+    for label, modules in [("local: min-level", lv), ("local: min-node", None),
+                           ("local: min-global", [list(range(k))])]:
+        cert, review_fn = rc.certify_after_edit(old, pop1.subset(i_hit), [w], DELTA,
                                                 modules=modules, reach=reach)
         res[label] = score(rc.pick(cert, eps, review_fn, k)[0])
     # (c) Reference: the old inputs were kept and are re-run through the edited workflow.
     both = pop1.subset(np.r_[i_old, i_any])
     res["rerun: e2e-pareto"] = score(rc.e2e_pareto(both, eps, DELTA, rng))
     res["rerun: min-level"] = score(rc.select(both, eps, DELTA, mode="min", modules=lv)[0])
+    res["rerun: shared"] = score(rc.global_threshold(both, eps, DELTA))
     return res
 
 
@@ -306,8 +366,14 @@ def exp_edits(trials, only=None, names=("clinc", "massive")):
     # MASSIVE has no alternative language model, so its root is not edited. In the language-
     # model workflow one leaf is upgraded to a newer language model and another leaf is
     # replaced by the trained classifier.
-    plans = {"clinc": dict(eps=0.05, nodes={"leaf": 3, "middle": 1, "root": 0}),
-             "massive": dict(eps=0.05, nodes={"leaf": 7, "middle": 2}),
+    # Besides the replacements by a comparable model, nodes are replaced by a poor model
+    # ("_poor"), by a poor and overconfident one ("_overconfident"), and one leaf is split
+    # into two levels ("leaf_split").
+    plans = {"clinc": dict(eps=0.05, nodes={"leaf": 3, "middle": 1, "root": 0, "leaf_poor": (3, "weak"),
+                                            "leaf_split": (3, "split")}),
+             "massive": dict(eps=0.05, nodes={"leaf": 7, "middle": 2, "leaf_poor": (7, "weak"),
+                                              "middle_poor": (2, "weak"),
+                                              "middle_overconfident": (2, "weak+sharp")}),
              "clinc_llm_inscope": LLM_EDITS}
     for name in agent_workflows():   # the edits that kg_agent.py ran: one node gets a newer model
         made = json.loads(str(np.load(table_path(name))["edits"]))
@@ -317,11 +383,10 @@ def exp_edits(trials, only=None, names=("clinc", "massive")):
         name, label = only.split(":")
         plans = {name: dict(eps=plans[name]["eps"], nodes={label: plans[name]["nodes"][label]})}
     for name, plan in plans.items():
-        pop0, nxt = population(name)
         out[name] = dict(eps=plan["eps"], n0=DEFAULT_N[name], edits={})
         for label, edit in plan["nodes"].items():
             w = edit[0] if isinstance(edit, tuple) else edit
-            pop1, _ = population(name, (edit,))
+            pop0, pop1, nxt, added = edit_pair(name, edit)
             grid = rc.default_grid()
             hit = pop1.through([w])
             # Deterministic checks of the locality claims on the whole population.
@@ -333,13 +398,13 @@ def exp_edits(trials, only=None, names=("clinc", "massive")):
                 rc.error_counts(pop0, grid, mode)[v], rc.error_counts(pop1, grid, mode)[v])]
             fd_set = {w} | descendants(nxt, w)
             routed = pop0.tf_on is not None   # footprints are statements about route labels
-            info = dict(node=int(w), traffic_share=float(hit.mean()),
+            info = dict(node=int(w), traffic_share=float(hit.mean()), added=added,
                         error_before=pop0.risk(np.zeros(pop0.n_nodes)),
                         error_after=pop1.risk(np.zeros(pop0.n_nodes)),
                         fd_predicted=sorted(fd_set), fd_changed=changed("fd"),
                         tf_changed=changed("tf") if routed else None,
                         min_changed=changed("min"), sizes={})
-            assert not routed or (set(info["fd_changed"]) <= fd_set and set(info["tf_changed"]) <= {w})
+            assert not routed or (set(info["fd_changed"]) <= fd_set and set(info["tf_changed"]) <= {w} | set(added))
             assert info["error_before"] != info["error_after"], "the edit changed nothing"
             for m_new in [100, 250, 500, 1000]:
                 res = collect([(name, edit, DEFAULT_N[name], m_new, plan["eps"], 30_000 + s)
@@ -472,7 +537,10 @@ def agent_stats(name):
     sound = on & ~(fail & (pos >= pop.dev_pos[:, None]))
     least = np.where(on, pop.path_conf, np.inf).argmin(axis=1)
     confident = lambda mask: float((pop.path_conf[mask] >= 0.95).mean())
-    return dict(model=str(d["model"]), nodes=[str(x) for x in d["nodes"]], budget=int(d["budget"]),
+    roles = np.array([str(x).rstrip("0123456789") for x in d["nodes"]])
+    role_at = roles[np.maximum(pop.path_node, 0)]
+    saturated_by_role = {str(r): float((pop.path_conf[on & (role_at == r)] >= top).mean()) for r in dict.fromkeys(roles)}
+    return dict(saturated_by_role=saturated_by_role,model=str(d["model"]), nodes=[str(x) for x in d["nodes"]], budget=int(d["budget"]),
                 skipped=int(d["skipped"]), edits=json.loads(str(d["edits"])),
                 decisions_mean=float(on.sum(axis=1).mean()), decisions_max=int(on.sum(axis=1).max()),
                 routes=len(routes), saturated_share=float((pop.path_conf[on] >= top).mean()),

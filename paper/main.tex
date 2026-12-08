@@ -12,6 +12,8 @@
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \usepackage{microtype}
+\usepackage{caption}
+\usepackage{adjustbox}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage{tikz}
@@ -49,26 +51,30 @@ Separable, Route-Indexed Calibration for Decision Workflows}
 A decision workflow is a program whose branches are taken by learned models: each decision
 node commits to a choice when its confidence clears a threshold and escalates to a human
 otherwise. Operators want the rate of wrong, unescalated runs below a target with little
-human review, and they keep editing the workflow. Distribution-free risk control is usually
-run for one target on one frozen workflow, so a new target or model sends everything back
-to calibration. We study certificates that survive such changes. First, any
-threshold-independent rule that \emph{charges} each erroneous run to one node on its route
-bounds the end-to-end risk by a sum of per-node terms; the bound holds uniformly over a grid
-of thresholds, and a separable surrogate of the review rate is minimised exactly as a
-knapsack. Charging the least confident node is exact for shared thresholds, whereas charging
-the first wrong decision overstates the risk by factors of \FdOverstateMax\ and
-\FdOverstateMin\ on two real workflows, because downstream nodes escalate misrouted inputs.
-Second, an edit changes only the runs through the edited node, so a certificate indexed by
-route is repaired with labels from the affected traffic: after replacing one leaf model,
-\EditM\ fresh labels restore a 5\% certificate at \EditLocalClinc\% and \EditLocalMassive\%
-review, where recalibration from scratch escalates over nine inputs in ten. A zero-shot
-language-model workflow whose default threshold lets \LlmDefaultRiskT\% errors through
-reaches a 5\% target only by escalating every run, and certifies it at \RevGLClevelFive\%
-review with in-context examples. On a knowledge-graph agent labelled by the outcome of
-its run only, the certificate stays within three points of end-to-end calibration, while
-first-error charging overstates the risk \FdRatioWTen-fold. Uniform validity costs a margin
-of order $M\ln G/n$ for $M$ thresholds on a grid of size $G$. The method is implemented in an
-open-source runtime that checks certificates statically.
+human review, and they keep retuning and editing the workflow. Distribution-free risk control
+is usually run for one target on one frozen workflow. We study certificates that stay valid
+under such changes. First, any threshold-independent rule that \emph{charges} each erroneous
+run to one node on its route bounds the end-to-end risk by a sum of per-node terms; one
+Clopper--Pearson bound then holds uniformly over a grid of thresholds, and a separable
+surrogate of the review rate is minimised exactly as a knapsack. Charging the least
+confident node is exact for shared thresholds, whereas charging the first wrong decision
+overstates the risk by factors of \FdOverstateMax\ and \FdOverstateMin\ at a 5\% target on
+two routing workflows, because downstream nodes escalate misrouted inputs. Second, an edit
+changes only the runs through the edited node, so a certificate that stores its counts per
+route is repaired with fresh labels from the affected traffic alone. After one leaf model is
+replaced, \EditM\ such labels restore a 5\% certificate with one shared module at
+\EditLocalClinc\% and \EditLocalMassive\% review, against \EditScratchClinc\% and
+\EditScratchMassive\% for a shared threshold recalibrated from as many labels; the advantage
+fades with a few hundred labels and for edits of busy nodes. The labels are needed: replacing a node by a poor or overconfident
+model broke the thresholds in force in three of four such edits, and nothing in the old sample
+tells which. The certificate uses only the outcome of each run, so it
+applies to a tool-using knowledge-graph agent without labels for its steps, and on a
+language-model workflow it reports when no threshold is safe. Every certified method kept its
+violation rate below the nominal level. Uniformity costs a margin of order
+$\sqrt{\eps M\ln G/n}$ for $M$ thresholds on a grid of size $G$, which at a few thousand
+calibration runs is a few points of review against end-to-end calibration for one target,
+and more for targets near the least risk the workflow can reach.
+The method is implemented in an open-source runtime that checks certificates statically.
 \end{abstract}
 
 \section{Introduction}
@@ -94,10 +100,11 @@ assumption on the models.
 Workflows, however, are not fixed. They are software, and they are edited the way software is
 edited: a threshold is nudged after an incident, the target $\eps$ is renegotiated, a
 classifier is replaced by a better one, a new decision is inserted below an existing branch.
-An end-to-end certificate says nothing about the edited system, and in the sequential-testing
-form in which it is usually run its guarantee does not cover a target or thresholds picked
-after looking at the data either. The practical consequence is
-that the statistical guarantee is the first thing dropped when a workflow starts to evolve.
+An end-to-end certificate says nothing about the edited system. Nor does it cover a new
+target: Learn-then-Test controls the family-wise error over the configurations it tests for
+one target $\eps$, so a new target needs a new test and a further split of $\delta$, and a
+configuration outside the tested family is not covered. The practical consequence is that the
+statistical guarantee is the first thing dropped when a workflow starts to evolve.
 
 We ask what a certificate should look like if it is to survive this. We identify three
 properties and show how far each can be had:
@@ -135,10 +142,16 @@ fresh labels only on traffic through the edit (Theorem~\ref{thm:recert}).
 from public intent-classification data (12 and 21 decision nodes; 8{,}600 and 20{,}028
 held-out inputs), on the same task driven by a hosted language model, on a tool-using
 knowledge-graph agent (WebQSP and CWQ) whose runs are labelled by outcome only, and on
-synthetic chains, we measure validity exactly, the cost of uniformity and of fine-grained thresholds,
-and the label savings of edit-local recertification. Per-node selective calibration, the
-common practice, exceeds the target in virtually every draw on one workflow; all certified
-methods hold.
+synthetic chains, we measure validity exactly, the cost of uniformity and of fine-grained
+thresholds, and when edit-local repair saves labels. All certified methods hold their
+guarantee. Per-node selective calibration, with the end-to-end target as every node's
+target, has none: it exceeds the target in \ViolCPerNodeTen\% of draws on CLINC150 at
+$\eps=10\%$ and is needlessly cautious at small targets. For a frozen workflow with one
+target, calibration end to end needs the least review: Pareto testing and a shared threshold
+are within a point of each other on the routing workflows at targets of 5\% and 10\%, and
+which of them needs less at the strictest target depends on the workflow. Edit-local repair
+saves labels for edits of nodes with little traffic, and edits that make a node worse show
+that some repair is needed.
 \item \textbf{A static check} (\S\ref{sec:impl}). The methods are implemented in \anp, an
 open-source graph workflow runtime, as a \texttt{certify} command and a verification pass that
 rejects a workflow whose thresholds exceed its certified risk or whose certificate is stale.
@@ -146,6 +159,7 @@ rejects a workflow whose thresholds exceed its certified risk or whose certifica
 
 \begin{table}[t]
 \centering\small
+\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lcccl}
 \toprule
 Method & Valid & Any thresholds & Edit-local & Calibration runs \\
@@ -158,12 +172,15 @@ Charged certificate (\S\ref{sec:sep}) & yes & yes & no & whole workflow \\
 Route-indexed charged certificate (\S\ref{sec:edits}) & yes & yes & yes & affected traffic \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \caption{What each calibration method provides. \emph{Valid}: a finite-sample bound on the
 end-to-end error rate. \emph{Any thresholds}: the bound holds simultaneously for all threshold
 assignments on a grid, so thresholds and targets may be chosen after calibration.
-\emph{Edit-local}: after a node is edited, only the traffic through it is labelled again.
-The fourth row is the uniform-bound route of \citet[\S2.5]{angelopoulos2021ltt} on the product
-grid of per-node thresholds; the last two rows are ours.}
+\emph{Edit-local}: after a node is edited, only the traffic through it is labelled again,
+and the certificate is the only record kept of the old sample. The fourth row is the
+uniform-bound route of \citet[\S2.5]{angelopoulos2021ltt} on the product grid of per-node
+thresholds; it becomes edit-local if all old runs are kept (\S\ref{sec:edits}). The last two
+rows are ours.}
 \label{tab:properties}
 \end{table}
 
@@ -198,19 +215,23 @@ grid of per-node thresholds; the last two rows are ours.}
 \caption{A decision workflow and a rescued error. An out-of-scope request is confidently
 passed by \texttt{scope} (the first error), reaches nodes that were not built for it, and is
 escalated by an unsure \texttt{intent} node. Charging the run to its first error counts it as
-an error whenever $\tau_{\text{scope}}\le0.99$, although the run completes only if the
-threshold of \texttt{intent} is at most $0.30$; charging it to the least confident node
-counts it exactly in that case.}
+an error whenever $\tau_{\text{scope}}\le0.99$, although the run completes only if, among
+other conditions, the threshold of \texttt{intent} is at most $0.30$. Charging it to the least
+confident node counts it only then, which is exact when all thresholds are equal.}
 \label{fig:workflow}
 \end{figure}
 
 Table~\ref{tab:properties} places these properties next to existing methods. We also state
-plainly what the results do not show. Uniform certificates are not free: with enough
-calibration data and a single fixed target, end-to-end
-calibration~\citep{angelopoulos2021ltt,laufer2022pareto} escalates a few points less than a
-certificate that remains valid under retuning. A certificate cannot repair a model: the
+plainly what the results do not show. Uniform certificates are not free: for a single fixed
+target, calibration end to end, with a shared threshold~\citep{angelopoulos2021ltt} or by
+Pareto testing~\citep{laufer2022pareto}, escalates a few points less than a certificate that remains valid under retuning when a few thousand
+calibration runs are available, and more than that when they are few or when the target is
+close to the least risk the workflow can reach; on one language-model workflow, Pareto
+testing certifies a 2\% target with about half of the runs
+escalated, where every uniform certificate escalates nearly all. Edit-local repair saves
+labels mainly for nodes that see little traffic. A certificate cannot repair a model: the
 token probabilities of a zero-shot language model are close to uninformative at one of our
-nodes, and there the honest outcome is a refusal. And the guarantees are for exchangeable
+nodes, and there the honest outcome is a refusal. And the guarantees are for i.i.d.\
 traffic (\S\ref{sec:limits}).
 
 \section{Setting}\label{sec:setting}
@@ -222,19 +243,28 @@ relation is acyclic. Everything between two decisions (formatting, retrieval, de
 transforms) is folded into the state passed along the edge, which is a function of the
 previous state and the choice taken.
 
-\paragraph{Runs.} An input $x\sim P$ enters at the root. Its \emph{free run} $\pi(x) =
-(v_1,\dots,v_m)$ is the sequence of nodes visited when every node commits to its top choice,
-with confidences $c_1(x),\dots,c_m(x)$. The free run does not involve the thresholds. Given
-thresholds $\tau\in([0,1]\cup\{\infty\})^V$, the workflow follows the free run and escalates at
-the first node whose confidence is below its threshold; $\tau_v=\infty$ means $v$ never commits.
-The run \emph{completes} when no node escalates:
+\paragraph{Runs.} An input $x\sim P$ enters at the root, which is a decision node, so every run
+visits at least one decision. Its \emph{free run} visits the nodes $\pi(x) = (v_1,\dots,v_\ell)$
+when every node commits to its top choice, taking the choices $\hat y_1(x),\dots,\hat
+y_\ell(x)$ with confidences $c_1(x),\dots,c_\ell(x)$; we call $\pi(x)$ its \emph{route}. The free
+run does not involve the thresholds. Given thresholds $\tau\in([0,1]\cup\{\infty\})^V$, the
+workflow follows the free run and escalates at the first node whose confidence is below its
+threshold; $\tau_v=\infty$ means $v$ never commits. The run \emph{completes} when no node
+escalates:
 \[
-\Comp(\tau)=\bigl\{x:\ c_j(x)\ge\tau_{v_j}\ \text{for all } j\le m\bigr\}.
+\Comp(\tau)=\bigl\{x:\ c_j(x)\ge\tau_{v_j}\ \text{for all } j\le \ell\bigr\}.
 \]
+Calibration data are free runs: logged with every node committing (in shadow mode, or with
+escalations recorded but not enacted), or reassembled from the outputs of the individual nodes.
+Runs filtered by deployed thresholds would not do, because whether a run is observed would then
+depend on the thresholds.
 
 \paragraph{Errors.} Ground truth assigns to each input its \emph{oracle route} $\pi^*(x)$, the
-route obtained when every decision is correct. Let $D=\{x:\pi(x)\ne\pi^*(x)\}$ be the inputs
-whose free run deviates. An escalated run is resolved by a human and is not an error. The
+nodes and choices obtained when every decision is correct. The free run \emph{deviates} if
+one of its decisions is wrong, that is, if its nodes and choices differ from those of the oracle
+route; a wrong choice at the last node changes the outcome but not the nodes visited. Let $D$
+be the set of inputs whose free run deviates. An escalated run is resolved by a human and is
+not an error. The
 \emph{risk} and the \emph{review rate} are
 \[
 R(\tau)=\Prob\bigl(D\cap\Comp(\tau)\bigr),\qquad H(\tau)=1-\Prob\bigl(\Comp(\tau)\bigr).
@@ -245,16 +275,17 @@ probability at least $1-\delta$ over the calibration sample, and $H(\tau)$ is sm
 The oracle route enters only through $D$. When a workflow has no unique correct route, as for
 an agent that can reach its goal in several ways, we let $D$ be the inputs whose free run ends
 in a result that fails a check, and call this \emph{outcome labelling}. Everything below holds
-for such a $D$ except the statements about the FE and TF rules, which need a label for every
-decision (\S\ref{sec:exp-agent}).
+for such a $D$ except the statements about the first-error and teacher-forced rules of
+\S\ref{sec:rules}, which need a label for every decision (\S\ref{sec:exp-agent}).
 
 \paragraph{Assumptions.} (A1) Calibration and deployment inputs are i.i.d.\ from $P$. (A2) The
 state a node receives depends only on the input and the choices taken before it, so the free
 run is well defined and deterministic given $x$. (A3) Labels identify the oracle route or, under outcome labelling, whether the free run fails. Models are deterministic functions of their input; the
-randomness of a sampled model can be made part of $x$. We
-present the case where each run is a path. If a choice feeds several decision nodes, $\pi(x)$
-is the set of visited nodes and every statement below holds with ``on the route'' read as ``in
-the visited set''.
+randomness of a sampled model can be made part of $x$. Each choice leads to one successor,
+so a run is a path. If a choice could feed several decision nodes, the charging lemma,
+Proposition~\ref{prop:exact} and Theorem~\ref{thm:cert} would still hold with $\pi(x)$ the set of
+visited nodes, by the same proofs; the first-error rule and the results on edits use the order
+of the nodes along the run, and we do not claim them for that case.
 
 \section{Separable certificates}\label{sec:sep}
 
@@ -301,17 +332,21 @@ receives along the oracle route, whether or not the free run reaches it:
 $\rho^{\mathrm{TF}}_v(t)=\Prob(v\in\pi^*(x),\ \hat y_v\ne y_v,\ c_v\ge t)$ evaluated on
 oracle-route states. Since the first wrong node of a deviating run is wrong on its oracle-route
 state, $\rho^{\mathrm{FE}}_v\le\rho^{\mathrm{TF}}_v$ and the bound of Lemma~\ref{lem:charging}
-still holds, now as a union bound. TF is the most modular rule: $\rho^{\mathrm{TF}}_v$ depends
-on no other node's model, and factors as $\Prob(v\in\pi^*)$ times a selective error of $v$ on
-its own domain, which a component owner could certify in isolation. It is also the loosest.
+still holds, now as a union bound. TF is not a charging rule in the sense of the definition: it
+may charge a run several times, and charge nodes the free run never reaches. Its curves are
+therefore bounded one by one (remark (ii) below). TF is the most modular rule:
+$\rho^{\mathrm{TF}}_v$ depends on no other node's model, and equals $\Prob(v\in\pi^*)$ times
+the conditional probability that $v$ errs and commits on the states it receives on the oracle
+route, a quantity a component owner could certify in isolation. Pointwise it is never tighter
+than FE.
 
 \paragraph{Least confident (LC).} $u(x)$ is the node of the free run with the smallest
 confidence, or more generally the smallest margin $c_j(x)-a_{v_j}$ for a fixed anchor
-$a\in\mathbb{R}^V$. Ties go to the first wrong node if it is among the minimisers and to the
-earliest node otherwise; ties matter when confidences saturate (\S\ref{sec:exp-llm}). The rule
-looks at the whole route, so it sees rescue. It needs the confidences of the run and whether
-the run is in $D$, but no label for the individual decisions, so it applies under outcome
-labelling as it stands.
+$a\in\mathbb{R}^V$. Ties go to the earliest minimiser or, when decisions are labelled, to the
+first wrong node if it is among the minimisers; neither choice involves $\tau$, and ties matter
+when confidences saturate (\S\ref{sec:exp-llm}). The rule looks at the whole route, so it sees
+rescue. It needs the confidences of the run and whether the run is in $D$, but no label for the
+individual decisions, so it applies under outcome labelling as it stands.
 
 \begin{proposition}[Exactness]\label{prop:exact}
 For the LC rule with anchor $a$, $B_u(a+s\mathbf{1})=R(a+s\mathbf{1})$ for every $s$. In
@@ -323,8 +358,11 @@ attaining the minimum has $c_u\ge a_{u}+s=\tau_{u}$. So $\{x\in D:c_u\ge\tau_u\}
 \end{proof}
 
 An anchor can be learned on a tuning split (for instance, thresholds proposed by an
-end-to-end heuristic), which makes the bound exact along a ray through a good configuration
-while it remains valid everywhere.
+end-to-end heuristic). The bound is then exact at the anchor and at the points of the ray
+$a+s\mathbf 1$ that lie on the grid, and valid everywhere. LC is not pointwise tighter than FE in
+general: a run whose least confident node commits while its first wrong node escalates is
+charged by LC and not by FE. It is exact on the diagonal, and \S\ref{sec:exp-main} measures how
+the two compare elsewhere.
 
 \subsection{A uniform finite-sample certificate}
 
@@ -360,27 +398,41 @@ satisfies $R(\tau_{\hat g})\le\eps$, however $\hat g$ and $\eps$ were chosen---i
 inspecting the calibration data and the certificate, and for several targets at once.
 \end{corollary}
 
+The risk is non-increasing in every threshold, because raising a threshold can only make
+more runs escalate. On the event of Theorem~\ref{thm:cert}, $R(\tau)\le U(g)$ therefore holds
+for every $\tau\ge\tau_g$ componentwise: thresholds off the grid are covered by rounding them
+down to it, and a certified threshold can be raised without recertification.
+
 Three remarks. \emph{(i) Sufficient statistics.} The certificate is the $M\times G$ integer
-table $k_m(t)$ and $n$; no raw inputs or labels need to be retained. \emph{(ii) One bound, not
-$M$.} Because each run is charged once, the per-node terms pool into a single binomial count.
-Bounding the $M$ curves separately and adding the bounds is also valid, and is what TF
-requires, but pays $M$ confidence margins instead of one. \emph{(iii) The price of
-uniformity.} With no observed errors the bound is about $(M\ln G+\ln\frac1\delta)/n$. Tying
-thresholds lowers $M$. Some dependence on $M$ is inherent in bounds that hold for all
-thresholds at once: the events $\{c_u(x)\ge\tau_{u(x)}\}$ indexed by $\tau$ form a class of VC
-dimension $M$ in general. We do not claim the constant is optimal
-(Appendix~\ref{app:more} varies the grid).
+table $k_m(t)$ and $n$; no raw inputs or labels need to be retained. (The optional refinement
+step below searches the empirical review rate and needs the confidences of the runs, but no
+labels.) \emph{(ii) One bound, not $M$.} Because each run is charged once, the per-node terms
+pool into a single binomial count. Bounding the $M$ curves separately, each at level
+$\delta/(MG)$, and adding the bounds is also valid as long as every run adds at most one to the
+curve of each module, which holds for TF with one module per node; it pays $M$ confidence
+margins instead of one. When an oracle route can contain two nodes of one module, as with a single
+shared module, a TF run can add two to one curve and the separate bounds are not valid;
+modules per level of a layered workflow, whose routes visit each level at most once, still
+satisfy the condition. \emph{(iii) The price of uniformity.} The union over the grid
+enters through $\ln(G^M/\delta)=M\ln G+\ln\frac1\delta$. With no observed errors the bound is about
+$(M\ln G+\ln\frac1\delta)/n$; at a target $\eps$ the bound exceeds the empirical charged mass by
+about $\sqrt{2\eps(M\ln G+\ln\frac1\delta)/n}$, which is the margin that matters in practice. Tying
+thresholds lowers $M$. We expect some dependence on $M$ to be unavoidable for bounds that hold
+for all thresholds at once, since the events $\{c_u(x)\ge\tau_{u(x)}\}$ indexed by $\tau$ form a
+class of VC dimension up to $M$, but we prove no lower bound and do not claim the constant is
+optimal (Appendix~\ref{app:more} varies the grid).
 
 \subsection{Choosing thresholds}
 
-Let $k_{\max}(\eps)$ be the largest count with $\CP(k,n,\delta/G^M)\le\eps$. Selecting thresholds
-means choosing one grid value per module with total charged count at most $k_{\max}$. As
-objective we use the separable surrogate $\sum_m h_m(g_m)$, where $h_m(t)$ is the fraction of
-calibration runs that visit a node of module $m$ with confidence below $t$; it upper-bounds the
-review rate by a union bound. The result is a multiple-choice knapsack problem with integer
+Let $k_{\max}(\eps)$ be the largest count with $\CP(k,n,\delta/G^M)\le\eps$; if there is none, no
+assignment except never committing is certified. Selecting thresholds means choosing one grid
+value per module with total charged count at most $k_{\max}$. As objective we use the separable
+surrogate $\sum_m h_m(g_m)$, where $h_m(t)$ is the number of visits to nodes of module $m$ with
+confidence below $t$, divided by $n$; it upper-bounds the empirical review rate by a union
+bound. The result is a multiple-choice knapsack problem with integer
 weights~\citep{kellerer2004}, solved exactly by dynamic programming in $O(MG\,k_{\max})$ time.
 The optimum is that of the surrogate on the calibration sample, not of the review rate
-$H(\tau)$ itself: a run that is below threshold at two modules is counted twice, and no
+$H(\tau)$ itself: a run that is below threshold at two nodes is counted twice, and no
 optimality is claimed for $H$. Since the certificate is uniform, the solution may then be
 refined by any local search on the empirical review rate without affecting validity; we use
 coordinate descent.
@@ -391,17 +443,23 @@ Algorithm~\ref{alg:certify} summarises the procedure.
 \begin{algorithmic}[1]
 \Require labelled free runs $x_1,\dots,x_n$; charging rule $u$; modules $1,\dots,M$; grid
 $\mathcal G$; confidence $1-\delta$
-\For{each deviating run $x_i$} \Comment{issue the certificate}
-  \State $v\gets u(x_i)$;\ \ increment $k_{m(v)}(t)$ for every $t\in\mathcal G$ with $t\le c_u(x_i)$
+\For{each run $x_i$} \Comment{issue the certificate}
+  \State for every node $v_j$ on its route, add $1/n$ to $h_{m(v_j)}(t)$ for every $t\in\mathcal G$ with $t>c_j(x_i)$
+  \If{$x_i\in D$}
+    \State $v\gets u(x_i)$;\ \ increment $k_{m(v)}(t)$ for every $t\in\mathcal G$ with $t\le c_u(x_i)$
+  \EndIf
 \EndFor
 \State store the table $k_m(t)$ and $n$ \Comment{per free route, to allow edits (\S\ref{sec:edits})}
 \Statex
 \Require target $\eps$ \Comment{any time later, for any target}
+\If{no $k$ satisfies $\CP(k,n,\delta/G^M)\le\eps$}
+  \State \Return $\tau=(\infty,\dots,\infty)$ and the bound $0$ \Comment{never commit}
+\EndIf
 \State $k_{\max}\gets\max\{k:\CP(k,n,\delta/G^M)\le\eps\}$
 \State $\hat g\gets\arg\min_{g\in\mathcal G^M}\sum_m h_m(g_m)$ subject to $\sum_m k_m(g_m)\le k_{\max}$
 \Comment{knapsack: exact for the surrogate}
 \State refine $\hat g$ by local search on the empirical review rate, keeping the constraint
-\State \Return thresholds $\tau_{\hat g}$ and the certified bound $\CP(k(\hat g),n,\delta/G^M)$
+\State \Return thresholds $\tau_{\hat g}$ and the certified bound $U(\hat g)$
 \end{algorithmic}
 \end{algorithm}
 
@@ -425,13 +483,12 @@ R_{W'}(\tau)=\Prob\bigl(D_W\cap\Comp_W(\tau)\cap T_E^{\,c}\bigr)
 \end{proposition}
 \begin{proof}
 The part of a free run before its first node in $E$ consists of unedited nodes receiving the
-same states, so it is identical in $W$ and $W'$; this gives (i), and for $x\notin T_E$ the
-whole run is identical. Such a run deviates iff it differs from the oracle route. If the
-oracle route avoids $E$ it is unchanged by the edit. If it meets $E$ in either workflow it
-meets $E$ in both, because its prefix up to $E$ is determined by unedited labels, and then the
-run, which avoids $E$, deviates in both. Under outcome labelling the result of a run that
-avoids $E$ is produced by unedited nodes and is unchanged. The displayed identity is the law
-of total probability.
+same states (A2), so it is identical in $W$ and $W'$; this gives (i), and for $x\notin T_E$
+the whole run is identical, decision by decision. Such a run deviates iff one of its decisions
+is wrong. Its decisions are taken by unedited nodes on unchanged states, and the labels of
+unedited decisions are unchanged, so it deviates in $W$ iff it deviates in $W'$. Under outcome
+labelling the result of a run that avoids $E$ is produced by unedited nodes and is unchanged.
+The displayed identity is the law of total probability.
 \end{proof}
 
 \subsection{Route-indexed certificates}
@@ -439,77 +496,181 @@ of total probability.
 Proposition~\ref{prop:local} says that the old calibration sample remains evidence about the
 first term, exactly, for any charging rule. To use it, the certificate must be able to separate
 the runs that meet $E$ from those that do not, for an $E$ unknown when it is issued. Storing
-the count curves \emph{per free route} achieves this: the table becomes
-$k_{r,m}(t)$ for each distinct route $r$, and the curves for the traffic avoiding $E$ are
+the count curves \emph{per route} achieves this: the table becomes
+$k_{q,m}(t)$ for each distinct route $q$, and the curves for the traffic avoiding $E$ are
 obtained by summing over the routes that do not contain a node of $E$.
 
 \begin{theorem}[Edit-local recertification]\label{thm:recert}
-Let $u$ be a charging rule for $W$ and $u'$ one for $W'$, and let $E$ be chosen independently
-of the samples. Let $k^{\circ}(g)$ be the charged count of the old sample ($n$ runs of $W$)
-restricted to runs outside $T_E$, let $r$ be the number of old runs in $T_E$, and let $k'(g)$
-be the charged count of $m$ fresh runs of $W'$ drawn i.i.d.\ from $P(\cdot\mid T_E)$. Then with
-probability at least $1-\delta_0-\delta_1-\delta_2$, simultaneously for all $g\in\mathcal G^M$,
+Assume \textup{(A1)--(A3)} for $W$ and $W'$. Let $u$ be a charging rule for $W$ fixed
+independently of the old sample and $u'$ one for $W'$ fixed independently of the fresh sample,
+and let $E$, the modules (a partition of the nodes of $W'$) and the grid be fixed independently
+of both samples. Let $k^{\circ}(g)$ be the charged count of the old sample ($n$ free runs of $W$)
+restricted to runs outside $T_E$, let $n_E$ be the number of old runs in $T_E$, and let $k'(g)$
+be the charged count of $n'$ fresh free runs of $W'$ drawn i.i.d.\ from $P(\cdot\mid T_E)$. Then
+with probability at least $1-\delta_0-\delta_1-\delta_2$ over both samples, simultaneously for all
+$g\in\mathcal G^M$,
 \[
 R_{W'}(\tau_g)\ \le\ \CP\bigl(k^{\circ}(g),n,\delta_0/G^{M}\bigr)
-+\CP(r,n,\delta_1)\cdot\CP\bigl(k'(g),m,\delta_2/G^{M_E}\bigr),
++\CP(n_E,n,\delta_1)\cdot\CP\bigl(k'(g),n',\delta_2/G^{M_E}\bigr),
 \]
-where $M_E$ is the number of modules with a node on some route through $E$.
+where $M_E$ is the number of modules that contain a node lying on some possible route of $W'$
+through $E$, and $\CP(k,0,\alpha)=1$.
 \end{theorem}
 \begin{proof}
-Apply Lemma~\ref{lem:charging} to each term of Proposition~\ref{prop:local}. For fixed $g$,
-$k^\circ(g)$ is binomial with $n$ trials and success probability at least the first term;
-$r$ is binomial with success probability $\Prob(T_E)$ and needs no labels; and $k'(g)$ is
-binomial with $m$ trials and success probability at least the conditional risk. The fresh
-term depends on $g$ only through the $M_E$ modules that occur on routes through $E$. A union
-bound over the grid and over the three events concludes.
+Fix $g$ and write $\tau=\tau_g$. By Proposition~\ref{prop:local},
+$R_{W'}(\tau)=A+\Prob(T_E)\,B$ with $A=\Prob(D_W\cap\Comp_W(\tau)\cap T_E^{\,c})$ and
+$B=\Prob(D_{W'}\cap\Comp_{W'}(\tau)\mid T_E)$; for $x\in T_E$ the free run in $W'$ meets $E$
+by Proposition~\ref{prop:local}(i). The inclusion in the proof of
+Lemma~\ref{lem:charging}, intersected with $T_E^{\,c}$, gives
+$A\le p^\circ:=\Prob\bigl(x\in D_W\setminus T_E,\ c_u(x)\ge\tau_{u(x)}\bigr)$, and the same
+inclusion for $W'$ under $P(\cdot\mid T_E)$ gives
+$B\le p':=\Prob\bigl(x\in D_{W'},\ c_{u'}(x)\ge\tau_{u'(x)}\mid T_E\bigr)$. Since $E$ does not
+depend on the samples, every old run counts towards $k^\circ(g)$ with probability $p^\circ$
+and towards $n_E$ with probability $\Prob(T_E)$, and every fresh run counts towards $k'(g)$
+with probability $p'$. So $k^\circ(g)\sim\mathrm{Bin}(n,p^\circ)$,
+$n_E\sim\mathrm{Bin}(n,\Prob(T_E))$, which needs no labels, and
+$k'(g)\sim\mathrm{Bin}(n',p')$. Each of the three statements
+\[
+p^\circ\le\CP\bigl(k^\circ(g),n,\delta_0/G^M\bigr),\qquad
+\Prob(T_E)\le\CP(n_E,n,\delta_1),\qquad
+p'\le\CP\bigl(k'(g),n',\delta_2/G^{M_E}\bigr)
+\]
+fails with probability at most its level, and where all three hold,
+$R_{W'}(\tau)\le p^\circ+\Prob(T_E)\,p'$ is at most the stated bound. The first statement is
+needed for at most $G^M$ assignments. A fresh run visits only nodes on routes of $W'$ through
+$E$, so $k'(g)$ and $p'$ depend on $g$ through the $M_E$ modules that contain such a node, and
+the third statement is needed for at most $G^{M_E}$ assignments. The second does not depend
+on $g$. A union bound over the three statements gives the claim; it needs no independence
+between the two samples.
 \end{proof}
 
 The fresh sample is drawn from the traffic that reaches the edited node, which is what an
-operator can collect cheaply after a change: log the runs through the new node and label
-those. Its bound is multiplied by the traffic share, so a node that handles 9\% of the traffic
-needs roughly one eleventh of the labels for the same contribution to the bound. The theorem
-iterates. After a second edit the remaining routes of every earlier part are kept, and the
-share of the new edit is bounded from the original sample by counting every run whose
-recorded route meets the new edit or an earlier one (Appendix~\ref{app:more} checks this
-numerically).
+operator can collect cheaply after a change: run the edited workflow in shadow mode, or with
+every run through the new node reviewed, and label the runs through it. They must be free runs,
+like the calibration runs. The bound of the fresh part is multiplied by the traffic share, so a
+node that handles 9\% of the traffic needs roughly one eleventh of the labels for the same
+contribution to the bound.
+
+The proof uses separability only through the inclusion of Lemma~\ref{lem:charging}. The same
+split applies to the exact error indicator of each run, which depends only on the thresholds of
+the nodes on its route; this gives an edit-local version of the end-to-end uniform bound, at
+the same union over the grid, provided the confidences and outcomes of all old runs are kept.
+What the charged form adds is that the stored evidence is $M$ integer curves per route instead
+of the runs themselves, and that a certificate from one sample is optimised exactly, as a
+knapsack; a repaired one is optimised greedily, like the end-to-end bound.
+
+\paragraph{Choosing the edit after looking.} The theorem fixes $E$ in advance. If $E$ is
+chosen from a family $\mathcal E$ of candidate edits fixed in advance, possibly after inspecting
+the old sample or the certificate, the bound holds for the chosen edit with $\delta_0$ and
+$\delta_1$ replaced by $\delta_0/|\mathcal E|$ and $\delta_1/|\mathcal E|$, provided the fresh sample
+is drawn after the choice and independently of the old one: the first two statements of the
+proof then hold for all candidates at once, and the third holds conditionally on the choice.
+
+The theorem iterates, and the evidence of an earlier repair is kept in the same way as that
+of the original sample.
+
+\begin{corollary}[Successive edits]\label{cor:two-edits}
+Let $W_1$ be obtained from $W_0$ by an edit of $E_1$ and $W_2$ from $W_1$ by an edit of $E_2$,
+both chosen independently of the samples, and let $T_1=\{x:\pi_{W_0}(x)\cap E_1\ne\emptyset\}$
+and $T_2=\{x:\pi_{W_1}(x)\cap E_2\ne\emptyset\}$. Given $n$ free runs of $W_0$, $n'_1$ of $W_1$
+drawn i.i.d.\ from $P(\cdot\mid T_1)$ and $n'_2$ of $W_2$ drawn i.i.d.\ from
+$P(\cdot\mid T_2)$, let $k_0(g)$ be the charged count of the runs of $W_0$ whose route avoids
+$E_1\cup E_2$, $k_1(g)$ that of the runs of $W_1$ whose route avoids $E_2$, and $k_2(g)$ that of
+the runs of $W_2$; let $n_1$ be the number of runs of $W_0$ whose route meets $E_1$ and $n_2$
+the number whose route meets $E_1\cup E_2$. Then, with the hypotheses of
+Theorem~\ref{thm:recert} for each edit, with probability at least $1-\sum_{i=0}^{4}\delta_i$,
+simultaneously for all $g$,
+\[
+R_{W_2}(\tau_g)\le\CP\bigl(k_0(g),n,\tfrac{\delta_0}{G^{M}}\bigr)
++\CP(n_1,n,\delta_1)\,\CP\bigl(k_1(g),n'_1,\tfrac{\delta_2}{G^{M_1}}\bigr)
++\CP(n_2,n,\delta_3)\,\CP\bigl(k_2(g),n'_2,\tfrac{\delta_4}{G^{M_2}}\bigr),
+\]
+where $M_j$ is the number of modules with a node on some route of $W_j$ through $E_j$.
+\end{corollary}
+\begin{proof}
+Every input lies in exactly one of three sets: (a) its route in $W_0$ avoids $E_1\cup E_2$;
+(b) it is in $T_1$ and its route in $W_1$ avoids $E_2$; (c) it is in $T_2$. Indeed, for
+$x\notin T_1$ the routes in $W_0$ and $W_1$ coincide by Proposition~\ref{prop:local}, so such
+an $x$ is in (c) if its route in $W_0$ meets $E_2$ and in (a) otherwise. By the same
+proposition, applied once or twice, the run of an input in (a) is the same in $W_0$ and
+$W_2$, and the run of an input in (b) is the same in $W_1$ and $W_2$. Hence, with the
+inclusion of Lemma~\ref{lem:charging} on each set,
+\[
+R_{W_2}(\tau)\le p_0+\Prob(T_1)\,p_1+\Prob(T_2)\,p_2,
+\]
+where $p_0$ is the probability that an input is in (a), deviates in $W_0$ and its charged
+node commits, $p_1$ the probability under $P(\cdot\mid T_1)$ that the route in $W_1$ avoids
+$E_2$, the run deviates in $W_1$ and its charged node commits, and $p_2$ the probability
+under $P(\cdot\mid T_2)$ that the run deviates in $W_2$ and its charged node commits. The
+counts $k_0(g)$, $k_1(g)$, $k_2(g)$ and $n_1$ are binomial with these probabilities and with
+$\Prob(T_1)$. Finally $T_2$ is contained in the set of inputs whose route in $W_0$ meets
+$E_1\cup E_2$, because outside $T_1$ the route in $W_1$ is the route in $W_0$; so $n_2$ is
+binomial with a success probability of at least $\Prob(T_2)$. The five bounds and the union
+over the grid are as in the proof of Theorem~\ref{thm:recert}.
+\end{proof}
+
+The pattern continues for longer edit histories: each part keeps the routes that avoid all
+later edits, and the share of an edit is bounded by the old runs whose recorded route meets
+it or an earlier edit. Appendix~\ref{app:more} checks the corollary numerically.
 
 \subsection{Node-level footprints}\label{sec:footprint}
 
 Without route indexing, one can still ask which per-node curves an edit of a single node $w$
-invalidates. The answer depends on the charging rule and is the reverse of its tightness.
+invalidates. The answer depends on how much of the route the rule looks at. Say that $v$ and $w$
+\emph{share a route} if some path of the workflow graph contains both.
 
 \begin{proposition}[Footprints]\label{prop:footprint}
-After editing the model of $w$: under \textup{TF} only the curve of $w$ can change; under
-\textup{FE} only the curves of $w$ and its descendants; under \textup{LC} the curve of any node
-that shares a route with $w$.
+After an edit of the model of $w$ that keeps its choices and their successors: under
+\textup{TF} only the curve of $w$ can change; under \textup{FE} only the curves of $w$ and its
+descendants; under \textup{LC} only the curves of $w$ and of nodes that share a route with $w$.
 \end{proposition}
 \begin{proof}
 The TF event of $v$ involves only $v$'s output on oracle-route states. The FE event of $v$ is
 ``$v$ is on the oracle route, all nodes before it on that route are correct, $v$ is wrong and
 commits'', which involves $v$ and its ancestors, so it can change only if $w$ is $v$ or an
-ancestor of $v$. The LC event of $v$ depends on the confidences along the run.
+ancestor of $v$. The LC event of $v$ concerns runs that visit $v$. If $v$ shares no route with
+$w$, no run visits both, in $W$ or in $W'$, so every run through $v$ avoids $w$ and is
+unchanged by Proposition~\ref{prop:local}.
 \end{proof}
 
-So the rules trade tightness for stability at node granularity. Route indexing sidesteps the
-trade: locality is a property of the traffic, not of the rule, and holds for the tight LC rule
-(Table~\ref{tab:footprints} verifies both statements on data, and
-Appendix~\ref{app:more} on random workflows).
+So the rules trade the part of the route they look at for stability at node granularity: TF
+sees one node and is pointwise looser than FE, while LC, which sees the whole route and is exact
+for shared thresholds, has the largest footprint. Route indexing sidesteps the trade: locality
+is a property of the traffic, not of the rule, and holds for LC (Table~\ref{tab:footprints}
+verifies both statements on data, and Appendix~\ref{app:more} on random workflows).
 
 \subsection{A static check}\label{sec:impl}
 
 We implemented the certificate in \anp, a runtime that executes workflows given as JSON graphs
 of typed nodes. A \texttt{decision} node carries a question, a closed choice set, a threshold
 and an \texttt{uncertain} port; the runtime routes each input to the port of the winning choice
-or to \texttt{uncertain}. The command \texttt{anp certify} turns labelled free-run traces into
-a route-indexed certificate, solves the knapsack for a target $\eps$ and writes the thresholds
-back into the graph. Each decision node is fingerprinted by its configuration without the
-thresholds, together with the decision nodes its ports lead to. \texttt{anp verify -{}-risk}
-then fails a graph (i) whose thresholds, rounded down to the grid, have a certified bound above
-$\eps$, or (ii) in which a decision node's fingerprint differs from the certificate's, naming
-the nodes whose traffic must be relabelled; \texttt{anp certify -{}-fresh} performs the repair of
-Theorem~\ref{thm:recert}. Thresholds can be raised freely, and edits to non-decision nodes that
-keep the routing leave the certificate valid. The implementation is independent of the Python
-code used for the experiments and is tested against it on real traces.
+or to \texttt{uncertain}. The command \texttt{anp certify} turns labelled free-run traces, with a
+label per decision or per run, into a route-indexed certificate, chooses thresholds for a target
+$\eps$ (by the knapsack for a certificate from one sample, greedily for a repaired one) and
+writes them back into the graph. Each decision node is fingerprinted by its configuration
+without the thresholds, the decision nodes its ports lead to, and the processing nodes and
+connections through which it receives its input, back to the previous decisions: a change to a
+prompt template or a retrieval step changes the state the decision receives (A2), and so the
+runs through it. Processing that can stop a run or send it elsewhere, such as a conditional,
+a validator or any node wired from a port other than its default one, decides the successor of the decision before it
+and is fingerprinted with that decision; when runs are labelled by their outcome, so is the
+processing that computes the result. A node fed from outside the decisions runs on every run
+and is fingerprinted with the decisions every run starts with. A decision does not see the
+record an earlier decision attaches to the run, which carries that decision's threshold, so
+retuning one decision leaves the input of the others unchanged. \texttt{anp verify -{}-risk}
+then fails a graph (i) whose thresholds, rounded
+down to the grid, have a certified bound above $\eps$, or (ii) in which a decision node's
+fingerprint differs from the certificate's, naming the nodes whose traffic must be relabelled;
+\texttt{anp certify -{}-fresh} performs the repair of Theorem~\ref{thm:recert}, and refuses
+it unless every changed node is among the edited ones (a removed node counts as edited).
+Raising a threshold never invalidates the certificate, and neither does an edit to a sink,
+which only delivers the result, or, with a label per decision, to any other node that feeds
+no decision. The check assumes that processing of a type that does not route, wired only from its
+default port, passes every run on, and it treats runs of which no decision is labelled wrong as labelled by their outcome.
+A model behind an unchanged configuration, such as a hosted model
+behind an alias, can still change silently; the fingerprint cannot see that. The implementation
+is independent of the Python code used for the experiments and is tested against it on real
+traces.
 
 \input{experiments}
 
@@ -541,8 +702,12 @@ raters~\citep{jung2024trust}; selective variants of conformal risk control treat
 model~\citep{xu2025selective}. Multi-stage guarantees have mostly been obtained in two ways.
 One calibrates a single scalar over whole trajectories: KnowNo~\citep{ren2023knowno} scores a
 multi-step plan by its least confident step, and PASC~\citep{kotte2026pasc} an NLP pipeline
-by its largest stage score. This is our LC rule with a single module; it is tight for one
-shared threshold and must be redone when the pipeline changes. The other splits an error
+by its largest stage score; ToolChain-CRC~\citep{opoku2026toolchain} likewise thresholds one
+score of the whole trajectory of a tool-using agent. These are closely related to our LC rule
+with a single module: tight for one shared threshold, and redone when the pipeline changes.
+E-valuator~\citep{sadhuka2025evaluator} monitors a trajectory step by step with an e-process
+and controls the rate of false alarms on successful runs, a different guarantee from a bound
+on wrong committed runs. The other splits an error
 budget across components by a union bound, as in TRAQ for retrieval and
 generation~\citep{li2023traq} and in Conformal Cascade for tiers of
 models~\citep{dou2026cascade}; cascades are otherwise tuned for cost without a
@@ -552,11 +717,15 @@ cascade into additive stage contributions and certifies each stage against a loc
 stage losses include a reach indicator, which by construction depends on upstream thresholds,
 its guarantee is in expectation for thresholds fixed before certification, and it explicitly
 excludes post hoc budget selection. Our charged terms depend on one threshold each and apply
-to routing DAGs in which stages solve different sub-problems; we also show that the
-first-error attribution underlying additive decompositions is loose under routing.
-Per-stage thresholds calibrated from the correctness of the final answer are thus
-established for linear cascades~\citep{jung2024trust,dou2026cascade,sun2026compcrc,badshah2026judge};
-outcome labelling (\S\ref{sec:setting}) carries this to branching workflows under one bound.
+to routing DAGs in which stages solve different sub-problems. We did not run CompCRC itself:
+its guarantee is of a different kind (in expectation, for thresholds fixed in advance). Our FE
+rule is our own routing analogue of the first-error attribution that underlies additive
+decompositions, and we show that it is loose under routing.
+Calibration from the correctness of the final answer alone is established for whole
+trajectories and for per-stage thresholds of linear
+cascades~\citep{jung2024trust,dou2026cascade,sun2026compcrc,badshah2026judge,opoku2026toolchain};
+what outcome labelling (\S\ref{sec:setting}) adds is one threshold per module of a branching
+workflow under one bound that stays valid when the thresholds are retuned.
 Hierarchical selective classification~\citep{goren2024hierarchical} retreats to coarser labels
 of a single model rather than escalating a multi-model program.
 
@@ -584,19 +753,27 @@ the program or tracks its validity under edits; our static check is a step in th
 
 \section{Limitations}\label{sec:limits}
 
-\emph{Exchangeability.} All guarantees assume calibration and deployment traffic are i.i.d.
+\emph{I.i.d.\ traffic.} All guarantees assume calibration and deployment traffic are i.i.d.
 Under drift the certificate is evidence about the past. Edit locality does not help here; it
-concerns changes to the program, not to the world.
+concerns changes to the program, not to the world. A hosted model can also change behind an
+unchanged name, which is an edit the fingerprint of \S\ref{sec:impl} cannot see.
+\emph{How validity was measured.} Each task contributes one pooled held-out set, which the
+experiments treat as the population. The violation rates are therefore exact for that
+population but contain no uncertainty about the dataset itself and no shift between
+calibration and deployment.
 \emph{Labels.} Calibration needs the oracle route of each input, or for LC charging the
-outcome of its free run. In our routing datasets one label determines the route; in general
-each decision may need its own annotator.
+outcome of its free run, and takes the labels as correct; label noise in the calibration sample
+biases the counts. In our routing datasets one label determines the route; in general each
+decision may need its own annotator. Calibration runs, and the fresh runs of a repair, must be
+free runs, so collecting them means running the workflow, or the edited workflow, in shadow
+mode or under full review for a while.
 \emph{Model class.} The method is agnostic to how confidences are produced. Most of our
 experiments use classifiers on frozen sentence embeddings. The language-model experiments use
 one provider, two models and two tasks, intent routing (zero-shot and with in-context
-examples) and one agent of simple design, which fails often on the harder benchmark; the token
-probabilities saturate, which leaves thresholds little to work with, and we did not study
-verbalised or sampled confidences~\citep{tian2023just,xiong2024can}, other providers, or
-fine-tuned models.
+examples) and one agent of simple design, which fails often on the harder benchmark. The token
+probabilities saturate and were stored with six decimals, which leaves thresholds little to
+work with; we did not study verbalised or sampled confidences~\citep{tian2023just,xiong2024can},
+other providers, or fine-tuned models.
 \emph{Structure.} We assume acyclic routing, deterministic states and an escalation that fully
 resolves the run. A loop is handled only by unrolling it to a fixed number of steps, as for
 the agent of \S\ref{sec:exp-agent}; stochastic nodes and partial human corrections are out of
@@ -605,13 +782,29 @@ with a token probability, its tools are deterministic, and its loop is bounded. 
 act through free text, call tools with side effects or random results, or loop without a
 bound are not covered, and for them the results of \S\ref{sec:exp-agent} are evidence about
 the method, not a guarantee.
-\emph{Adaptive edits.} Theorem~\ref{thm:recert} requires the edited set to be chosen
-independently of the calibration sample; choosing which node to replace by inspecting the
-certificate calls for a union over the candidate edits. Each repair also spends additional
-failure probability, so a long edit history eventually warrants a fresh certificate.
+\emph{Edits.} The edits we tested replace the model of one node, by a comparable, a poor or an
+overconfident one, or split one leaf into two levels. Edits to the processing between
+decisions, new branches near the root and edits to several nodes at once were not tested.
+Each repair spends additional failure probability, so a long edit history eventually warrants
+a fresh certificate.
 \emph{Efficiency.} Uniform validity costs review at a fixed target relative to end-to-end
-testing (\S\ref{sec:exp-main}), and the grid and the union bound are simple rather than
-optimal.
+testing (\S\ref{sec:exp-main}), most near the least risk the workflow can reach
+(\S\ref{sec:exp-llm}), and the grid and the union bound are simple rather than
+optimal. The modules were chosen by us for each workflow (levels, roles); we report all three
+granularities rather than select one per workflow.
+
+\section*{Broader impact statement}
+
+The certificates are meant to make automated decisions safer to deploy by bounding how often a
+workflow acts wrongly without asking a human. Their main risk is misplaced trust. A
+certificate is a statement about i.i.d.\ traffic and about the workflow it was issued for; read
+as a guarantee about shifted traffic, about a model that changed behind an unchanged name, or
+about the harm a single error can do, it would overstate what is known. A bound on the rate of
+wrong unescalated runs also says nothing about which inputs are escalated, so a workflow can be
+certified while one group of users is escalated, or wrongly served, far more often than
+another. Operators who use such certificates should monitor the deployed error rate, re-issue
+the certificate when the traffic changes, and look at error and escalation rates per group
+where groups matter.
 
 \section{Conclusion}
 
@@ -620,7 +813,8 @@ the systems themselves are edited continuously. We showed that two structural fa
 guarantees more durable: errors can be charged to single nodes so that the risk bound
 separates across thresholds, and an edit is confined to the traffic that passes through it.
 Together they give certificates that remain valid when thresholds are retuned and that can be
-repaired locally when a node changes, at a statistical price we quantified. The negative
+repaired locally when a node changes, at a statistical price we quantified; for one fixed
+target on a frozen workflow, end-to-end calibration remains the cheaper choice. The negative
 results are as useful as the positive ones: blaming the first error, the intuitive way to
 compose stage-wise guarantees, can misjudge routing workflows, because what goes wrong
 upstream is often caught downstream.

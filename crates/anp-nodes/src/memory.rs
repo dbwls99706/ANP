@@ -30,6 +30,16 @@ use tokio::sync::RwLock;
 /// { "op": "clear" }
 /// ```
 ///
+/// An input without `op` that carries text (a string, or a `prompt`, `message` or
+/// `content` field) is remembered as a user message and passed on unchanged, with the
+/// earlier messages added as `history`. Wired between a server and an `llm_call` node,
+/// the model sees what was asked before:
+/// ```json
+/// { "prompt": "And its population?" }
+/// // becomes
+/// { "prompt": "And its population?", "history": [{ "role": "user", "content": "..." }] }
+/// ```
+///
 /// This node enables stateful AI workflows: chatbots with memory,
 /// multi-turn conversations, and session-scoped data persistence.
 pub struct MemoryNode {
@@ -57,6 +67,47 @@ impl MemoryNode {
             history: Arc::new(RwLock::new(VecDeque::new())),
             state: Arc::new(RwLock::new(serde_json::Map::new())),
         }
+    }
+}
+
+/// The text of an input that is a message rather than an operation.
+fn spoken_text(input: &serde_json::Value) -> Option<String> {
+    let text = match input {
+        serde_json::Value::String(s) => Some(s.as_str()),
+        _ => ["prompt", "message", "content"]
+            .iter()
+            .find_map(|field| input.get(field).and_then(|v| v.as_str())),
+    };
+    text.filter(|t| !t.trim().is_empty()).map(str::to_string)
+}
+
+impl MemoryNode {
+    /// Record a user message and return the input with the earlier messages attached.
+    async fn remember(&self, input: serde_json::Value, text: String) -> serde_json::Value {
+        let mut history = self.history.write().await;
+        let earlier: Vec<serde_json::Value> = history
+            .iter()
+            .map(|m| serde_json::json!({ "role": m.role, "content": m.content }))
+            .collect();
+        history.push_back(Message {
+            role: "user".to_string(),
+            content: text.clone(),
+        });
+        while history.len() > self.max_history {
+            history.pop_front();
+        }
+        drop(history);
+
+        let mut output = match input {
+            serde_json::Value::Object(fields) => fields,
+            _ => {
+                let mut fields = serde_json::Map::new();
+                fields.insert("prompt".to_string(), serde_json::Value::String(text));
+                fields
+            }
+        };
+        output.insert("history".to_string(), serde_json::Value::Array(earlier));
+        serde_json::Value::Object(output)
     }
 }
 
@@ -95,12 +146,14 @@ impl NodeExecutor for MemoryNode {
         input: serde_json::Value,
         _ctx: &ExecutionContext,
     ) -> NodeResult<NodeOutput> {
-        let op = input
-            .get("op")
-            .and_then(|v| v.as_str())
-            .unwrap_or("get_history");
+        let op = input.get("op").and_then(|v| v.as_str());
+        if op.is_none() {
+            if let Some(text) = spoken_text(&input) {
+                return Ok(NodeOutput::data(self.remember(input, text).await));
+            }
+        }
 
-        match op {
+        match op.unwrap_or("get_history") {
             "append" => {
                 let role = input
                     .get("role")
@@ -240,6 +293,61 @@ impl NodeExecutor for MemoryNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn test_message_without_op_is_remembered_and_passed_on() {
+        let mut node = MemoryNode::new();
+        let ctx = ExecutionContext::new();
+        node.init(&serde_json::json!({ "max_history": 2 }))
+            .await
+            .unwrap();
+
+        let first = node
+            .execute(
+                serde_json::json!({ "prompt": "Capital of France?", "id": 7 }),
+                &ctx,
+            )
+            .await
+            .unwrap();
+        let first = first.ports["default"].clone();
+        assert_eq!(first["prompt"], "Capital of France?");
+        assert_eq!(first["id"], 7);
+        assert_eq!(first["history"], serde_json::json!([]));
+
+        let second = node
+            .execute(serde_json::json!({ "prompt": "And its population?" }), &ctx)
+            .await
+            .unwrap();
+        let second = second.ports["default"].clone();
+        assert_eq!(
+            second["history"],
+            serde_json::json!([{ "role": "user", "content": "Capital of France?" }])
+        );
+
+        // A bare string becomes a prompt; the limit drops the oldest message.
+        let third = node
+            .execute(serde_json::json!("Thanks"), &ctx)
+            .await
+            .unwrap();
+        let third = third.ports["default"].clone();
+        assert_eq!(third["prompt"], "Thanks");
+        assert_eq!(third["history"].as_array().unwrap().len(), 2);
+        let all = node
+            .execute(serde_json::json!({ "op": "get_history" }), &ctx)
+            .await
+            .unwrap();
+        let all = all.ports["default"].clone();
+        assert_eq!(all["count"], 2);
+        assert_eq!(all["messages"][0]["content"], "And its population?");
+    }
+
+    #[tokio::test]
+    async fn test_input_without_op_or_text_reads_history() {
+        let node = MemoryNode::new();
+        let ctx = ExecutionContext::new();
+        let out = node.execute(serde_json::json!({}), &ctx).await.unwrap();
+        assert_eq!(out.ports["default"].clone()["op"], "get_history");
+    }
 
     #[tokio::test]
     async fn test_append_and_get_history() {

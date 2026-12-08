@@ -8,7 +8,7 @@ RUN cargo build --release -p anp-cli
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /app/target/release/anp-cli /usr/local/bin/anp
+COPY --from=builder /app/target/release/anp /usr/local/bin/anp
 COPY examples/ /app/examples/
 WORKDIR /app
 EXPOSE 8080

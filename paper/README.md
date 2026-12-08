@@ -6,6 +6,10 @@ Manuscript and experiments for the risk certification method implemented in
 - `main.tex`, `experiments.tex`, `appendix.tex`, `refs.bib` — the paper; `main.pdf` is the built copy.
 - `numbers.tex`, `tables/`, `figures/` — generated from `results/*.json`; do not edit by hand.
 - `build.sh` — builds `main.pdf` and the arXiv source package `arxiv.tar.gz`.
+- `tmlr/` — the anonymous journal submission, derived from the files above: `build.sh` writes
+  `submission.pdf` (TMLR style, no author, runtime or repository named) and `supplementary.zip`
+  (code, data, results and the certification module of the runtime), and fails if either still
+  contains identifying text.
 - `results/` — raw results of every experiment.
 - `experiments/data/` — the answers of the hosted language models as tables (and the CLINC150
   structure they refer to) and the runs of the knowledge-graph agents (`kg_*.npz`), so these
@@ -22,7 +26,7 @@ Manuscript and experiments for the risk certification method implemented in
 ```bash
 python3 -m venv venv && ./venv/bin/pip install numpy scipy scikit-learn pandas matplotlib \
     datasets huggingface_hub sentence-transformers httpx
-PYTHON=./venv/bin/python experiments/run_all.sh     # under three hours on 4 CPU cores
+PYTHON=./venv/bin/python experiments/run_all.sh     # about three hours on 4 CPU cores
 ./build.sh                                        # main.pdf and arxiv.tar.gz
 ```
 

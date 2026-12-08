@@ -9,6 +9,7 @@
     "upgrade": {
      "node": 2,
      "traffic_share": 0.10253333333333334,
+     "added": [],
      "error_before": 0.1208,
      "error_after": 0.12133333333333333,
      "fd_predicted": [
@@ -27,12 +28,12 @@
      "sizes": {
       "100": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.0032533333333333338,
+        "risk_mean": 0.0035373333333333333,
         "risk_q90": 0.0,
         "risk_max": 0.0836,
-        "violation": 0.03,
-        "review_mean": 0.9490053333333335,
-        "review_sd": 0.2027619928619102,
+        "violation": 0.05,
+        "review_mean": 0.9560746666666666,
+        "review_sd": 0.19188428765042517,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -44,6 +45,28 @@
         "violation": 0.0,
         "review_mean": 1.0,
         "review_sd": 0.0,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.01024,
+        "risk_q90": 0.0344,
+        "risk_max": 0.10293333333333334,
+        "violation": 0.02,
+        "review_mean": 0.760896,
+        "review_sd": 0.3585208963158369,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.03283066666666667,
+        "risk_q90": 0.036,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.21637066666666666,
+        "review_sd": 0.02361181308864978,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -70,13 +93,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
+       "local: min-global": {
+        "risk_mean": 0.028741333333333344,
+        "risk_q90": 0.0344,
+        "risk_max": 0.0344,
+        "violation": 0.0,
+        "review_mean": 0.23759466666666668,
+        "review_sd": 0.022910111654027357,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
        "rerun: e2e-pareto": {
-        "risk_mean": 0.04063066666666666,
-        "risk_q90": 0.046680000000000006,
-        "risk_max": 0.054,
-        "violation": 0.03,
-        "review_mean": 0.1727746666666667,
-        "review_sd": 0.022014748147548724,
+        "risk_mean": 0.040619999999999996,
+        "risk_q90": 0.04696,
+        "risk_max": 0.0544,
+        "violation": 0.04,
+        "review_mean": 0.15857466666666667,
+        "review_sd": 0.017299337893559842,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -91,16 +125,27 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.04102666666666666,
+        "risk_q90": 0.0424,
+        "risk_max": 0.0536,
+        "violation": 0.02,
+        "review_mean": 0.1675586666666667,
+        "review_sd": 0.01930047502006105,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       },
       "250": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.0018453333333333334,
-        "risk_q90": 0.0,
-        "risk_max": 0.0636,
-        "violation": 0.01,
-        "review_mean": 0.9664853333333333,
-        "review_sd": 0.1643210976053356,
+        "risk_mean": 0.004249333333333332,
+        "risk_q90": 0.0016800000000001432,
+        "risk_max": 0.06746666666666666,
+        "violation": 0.03,
+        "review_mean": 0.9288906666666668,
+        "review_sd": 0.21778945745732406,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -112,6 +157,28 @@
         "violation": 0.0,
         "review_mean": 1.0,
         "review_sd": 0.0,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.027181333333333325,
+        "risk_q90": 0.0424,
+        "risk_max": 0.05906666666666667,
+        "violation": 0.03,
+        "review_mean": 0.31272533333333336,
+        "review_sd": 0.2340217663722757,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.03283066666666667,
+        "risk_q90": 0.036,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.21637066666666666,
+        "review_sd": 0.02361181308864978,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -138,13 +205,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
+       "local: min-global": {
+        "risk_mean": 0.03247466666666667,
+        "risk_q90": 0.0344,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.21449866666666664,
+        "review_sd": 0.023226135623473834,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
        "rerun: e2e-pareto": {
-        "risk_mean": 0.040628000000000004,
-        "risk_q90": 0.04697333333333334,
-        "risk_max": 0.05093333333333333,
+        "risk_mean": 0.04061466666666667,
+        "risk_q90": 0.045880000000000004,
+        "risk_max": 0.05053333333333333,
         "violation": 0.03,
-        "review_mean": 0.17350266666666667,
-        "review_sd": 0.02112292786944504,
+        "review_mean": 0.15838933333333333,
+        "review_sd": 0.016027650330323256,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -159,16 +237,27 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.04086399999999999,
+        "risk_q90": 0.0424,
+        "risk_max": 0.0536,
+        "violation": 0.02,
+        "review_mean": 0.16837333333333335,
+        "review_sd": 0.018738395520072344,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       },
       "500": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.007256,
-        "risk_q90": 0.04252000000000001,
-        "risk_max": 0.059866666666666665,
-        "violation": 0.03,
-        "review_mean": 0.8660159999999999,
-        "review_sd": 0.30719743012813977,
+        "risk_mean": 0.015816,
+        "risk_q90": 0.04408,
+        "risk_max": 0.0572,
+        "violation": 0.04,
+        "review_mean": 0.6913306666666666,
+        "review_sd": 0.35822714134036365,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -180,6 +269,28 @@
         "violation": 0.0,
         "review_mean": 0.8461786666666667,
         "review_sd": 0.29865260396654836,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.03424933333333333,
+        "risk_q90": 0.0424,
+        "risk_max": 0.05906666666666667,
+        "violation": 0.04,
+        "review_mean": 0.20913200000000004,
+        "review_sd": 0.046579184650084524,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.03283066666666667,
+        "risk_q90": 0.036,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.21637066666666666,
+        "review_sd": 0.02361181308864978,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -206,13 +317,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
+       "local: min-global": {
+        "risk_mean": 0.03418666666666667,
+        "risk_q90": 0.0344,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.20426133333333335,
+        "review_sd": 0.01871062367272194,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
        "rerun: e2e-pareto": {
-        "risk_mean": 0.039405333333333334,
-        "risk_q90": 0.04497333333333334,
-        "risk_max": 0.054,
+        "risk_mean": 0.040404,
+        "risk_q90": 0.04629333333333333,
+        "risk_max": 0.05346666666666667,
         "violation": 0.02,
-        "review_mean": 0.17871466666666663,
-        "review_sd": 0.020281332588258483,
+        "review_mean": 0.15893333333333334,
+        "review_sd": 0.01753708958496566,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -227,16 +349,27 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.041263999999999995,
+        "risk_q90": 0.0424,
+        "risk_max": 0.0536,
+        "violation": 0.02,
+        "review_mean": 0.16622666666666666,
+        "review_sd": 0.01708866811011842,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       },
       "1000": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.023002666666666664,
-        "risk_q90": 0.04674666666666667,
-        "risk_max": 0.060533333333333335,
-        "violation": 0.07,
-        "review_mean": 0.5316786666666666,
-        "review_sd": 0.40731623885352003,
+        "risk_mean": 0.033666666666666664,
+        "risk_q90": 0.047213333333333336,
+        "risk_max": 0.05906666666666667,
+        "violation": 0.05,
+        "review_mean": 0.28440133333333334,
+        "review_sd": 0.17767521880104725,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -248,6 +381,28 @@
         "violation": 0.0,
         "review_mean": 0.3542186666666667,
         "review_sd": 0.26203337159479007,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.036506666666666666,
+        "risk_q90": 0.0424,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.19181066666666666,
+        "review_sd": 0.027796518918742345,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.03283066666666667,
+        "risk_q90": 0.036,
+        "risk_max": 0.0424,
+        "violation": 0.0,
+        "review_mean": 0.21637066666666666,
+        "review_sd": 0.02361181308864978,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -274,13 +429,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
-       "rerun: e2e-pareto": {
-        "risk_mean": 0.040561333333333324,
-        "risk_q90": 0.04533333333333334,
-        "risk_max": 0.0492,
+       "local: min-global": {
+        "risk_mean": 0.034896,
+        "risk_q90": 0.0424,
+        "risk_max": 0.0424,
         "violation": 0.0,
-        "review_mean": 0.1727586666666667,
-        "review_sd": 0.018559106252427376,
+        "review_mean": 0.20022133333333333,
+        "review_sd": 0.018715604612194618,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "rerun: e2e-pareto": {
+        "risk_mean": 0.040830666666666675,
+        "risk_q90": 0.04496,
+        "risk_max": 0.048266666666666666,
+        "violation": 0.0,
+        "review_mean": 0.15631466666666666,
+        "review_sd": 0.012737926152504842,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -295,6 +461,17 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.041311999999999995,
+        "risk_q90": 0.0424,
+        "risk_max": 0.0536,
+        "violation": 0.01,
+        "review_mean": 0.16570400000000002,
+        "review_sd": 0.01582786942916409,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       }
      }
@@ -302,6 +479,7 @@
     "classifier": {
      "node": 1,
      "traffic_share": 0.0992,
+     "added": [],
      "error_before": 0.1208,
      "error_after": 0.1084,
      "fd_predicted": [
@@ -320,12 +498,12 @@
      "sizes": {
       "100": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.005560000000000001,
-        "risk_q90": 0.0033600000000002864,
-        "risk_max": 0.0752,
-        "violation": 0.07,
-        "review_mean": 0.9107959999999999,
-        "review_sd": 0.26792363320253115,
+        "risk_mean": 0.004148,
+        "risk_q90": 0.0,
+        "risk_max": 0.08626666666666667,
+        "violation": 0.06,
+        "review_mean": 0.94568,
+        "review_sd": 0.2151852312156513,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -337,6 +515,28 @@
         "violation": 0.0,
         "review_mean": 1.0,
         "review_sd": 0.0,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.011678666666666665,
+        "risk_q90": 0.03309333333333339,
+        "risk_max": 0.09,
+        "violation": 0.05,
+        "review_mean": 0.7412613333333334,
+        "review_sd": 0.3557457136376425,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.031037333333333333,
+        "risk_q90": 0.03386666666666667,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.2634,
+        "review_sd": 0.013901974280255629,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -363,13 +563,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
+       "local: min-global": {
+        "risk_mean": 0.029902666666666664,
+        "risk_q90": 0.0324,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.272956,
+        "review_sd": 0.018282747714717284,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
        "rerun: e2e-pareto": {
-        "risk_mean": 0.04056800000000001,
-        "risk_q90": 0.046640000000000015,
-        "risk_max": 0.054,
-        "violation": 0.04,
-        "review_mean": 0.15663999999999997,
-        "review_sd": 0.03658619533224095,
+        "risk_mean": 0.04091333333333333,
+        "risk_q90": 0.04614666666666667,
+        "risk_max": 0.050133333333333335,
+        "violation": 0.01,
+        "review_mean": 0.130368,
+        "review_sd": 0.015586297343785301,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -384,16 +595,27 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.04046,
+        "risk_q90": 0.04906666666666667,
+        "risk_max": 0.04906666666666667,
+        "violation": 0.0,
+        "review_mean": 0.22377066666666656,
+        "review_sd": 0.01178250424240204,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       },
       "250": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.002124,
+        "risk_mean": 0.0034546666666666666,
         "risk_q90": 0.0,
-        "risk_max": 0.059333333333333335,
-        "violation": 0.01,
-        "review_mean": 0.9570786666666666,
-        "review_sd": 0.18730630893568725,
+        "risk_max": 0.061733333333333335,
+        "violation": 0.02,
+        "review_mean": 0.9359666666666666,
+        "review_sd": 0.20732721480789737,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -405,6 +627,28 @@
         "violation": 0.0,
         "review_mean": 0.9790386666666666,
         "review_sd": 0.11923183958807125,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.027625333333333328,
+        "risk_q90": 0.03933333333333333,
+        "risk_max": 0.061066666666666665,
+        "violation": 0.04,
+        "review_mean": 0.3442213333333333,
+        "review_sd": 0.2228939935146053,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.031037333333333333,
+        "risk_q90": 0.03386666666666667,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.2634,
+        "review_sd": 0.013901974280255629,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -431,13 +675,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
+       "local: min-global": {
+        "risk_mean": 0.033839999999999995,
+        "risk_q90": 0.03933333333333333,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.25348799999999994,
+        "review_sd": 0.016815302237347195,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
        "rerun: e2e-pareto": {
-        "risk_mean": 0.040108,
-        "risk_q90": 0.04526666666666667,
-        "risk_max": 0.05106666666666667,
-        "violation": 0.01,
-        "review_mean": 0.15799999999999997,
-        "review_sd": 0.032464714520366394,
+        "risk_mean": 0.04009466666666667,
+        "risk_q90": 0.04578666666666667,
+        "risk_max": 0.0528,
+        "violation": 0.02,
+        "review_mean": 0.13337333333333332,
+        "review_sd": 0.0164093360959885,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -452,16 +707,27 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.040557333333333334,
+        "risk_q90": 0.04906666666666667,
+        "risk_max": 0.04906666666666667,
+        "violation": 0.0,
+        "review_mean": 0.2234559999999999,
+        "review_sd": 0.012102549667092647,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       },
       "500": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.00758,
-        "risk_q90": 0.04162666666666668,
-        "risk_max": 0.056266666666666666,
-        "violation": 0.03,
-        "review_mean": 0.8460626666666667,
-        "review_sd": 0.32881069323244344,
+        "risk_mean": 0.016538666666666667,
+        "risk_q90": 0.041466666666666666,
+        "risk_max": 0.055733333333333336,
+        "violation": 0.02,
+        "review_mean": 0.6390946666666667,
+        "review_sd": 0.3756260013695656,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -473,6 +739,28 @@
         "violation": 0.0,
         "review_mean": 0.7709173333333333,
         "review_sd": 0.3265330236993223,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.033988,
+        "risk_q90": 0.03933333333333333,
+        "risk_max": 0.0536,
+        "violation": 0.01,
+        "review_mean": 0.2547879999999999,
+        "review_sd": 0.034380449715887475,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.031037333333333333,
+        "risk_q90": 0.03386666666666667,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.2634,
+        "review_sd": 0.013901974280255629,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -499,13 +787,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
+       "local: min-global": {
+        "risk_mean": 0.03481866666666666,
+        "risk_q90": 0.03933333333333333,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.24877599999999994,
+        "review_sd": 0.01732631016691091,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
        "rerun: e2e-pareto": {
-        "risk_mean": 0.040244,
-        "risk_q90": 0.04549333333333334,
-        "risk_max": 0.05386666666666667,
-        "violation": 0.02,
-        "review_mean": 0.160032,
-        "review_sd": 0.033148152929939646,
+        "risk_mean": 0.040372000000000005,
+        "risk_q90": 0.04601333333333334,
+        "risk_max": 0.05293333333333333,
+        "violation": 0.03,
+        "review_mean": 0.13240933333333335,
+        "review_sd": 0.01715264027619201,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -520,16 +819,27 @@
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.04033866666666666,
+        "risk_q90": 0.04906666666666667,
+        "risk_max": 0.0536,
+        "violation": 0.01,
+        "review_mean": 0.22413866666666657,
+        "review_sd": 0.012938059892340025,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
        }
       },
       "1000": {
        "scratch: e2e-pareto": {
-        "risk_mean": 0.026074666666666663,
-        "risk_q90": 0.045826666666666675,
-        "risk_max": 0.054266666666666664,
-        "violation": 0.04,
-        "review_mean": 0.44072266666666665,
-        "review_sd": 0.40220364026420474,
+        "risk_mean": 0.03368666666666666,
+        "risk_q90": 0.04561333333333334,
+        "risk_max": 0.051333333333333335,
+        "violation": 0.06,
+        "review_mean": 0.24494799999999997,
+        "review_sd": 0.19032207919559235,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -541,6 +851,28 @@
         "violation": 0.0,
         "review_mean": 0.33647333333333335,
         "review_sd": 0.18332326893587003,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "scratch: shared": {
+        "risk_mean": 0.03737599999999999,
+        "risk_q90": 0.03933333333333333,
+        "risk_max": 0.0536,
+        "violation": 0.01,
+        "review_mean": 0.23771466666666663,
+        "review_sd": 0.022049318618849786,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "stale: min-level": {
+        "risk_mean": 0.031037333333333333,
+        "risk_q90": 0.03386666666666667,
+        "risk_max": 0.03933333333333333,
+        "violation": 0.0,
+        "review_mean": 0.2634,
+        "review_sd": 0.013901974280255629,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -567,13 +899,24 @@
         "fd_mass_mean": null,
         "trials": 100
        },
-       "rerun: e2e-pareto": {
-        "risk_mean": 0.041158666666666656,
-        "risk_q90": 0.04564000000000001,
-        "risk_max": 0.04906666666666667,
+       "local: min-global": {
+        "risk_mean": 0.03558133333333333,
+        "risk_q90": 0.03933333333333333,
+        "risk_max": 0.03933333333333333,
         "violation": 0.0,
-        "review_mean": 0.15162266666666668,
-        "review_sd": 0.03234249522429174,
+        "review_mean": 0.2451386666666666,
+        "review_sd": 0.017990401588995557,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "rerun: e2e-pareto": {
+        "risk_mean": 0.04118666666666667,
+        "risk_q90": 0.04586666666666667,
+        "risk_max": 0.05173333333333333,
+        "violation": 0.01,
+        "review_mean": 0.12789999999999999,
+        "review_sd": 0.012476529075739682,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100
@@ -585,6 +928,17 @@
         "violation": 0.0,
         "review_mean": 0.23458799999999996,
         "review_sd": 0.01190097056732956,
+        "bound_mean": null,
+        "fd_mass_mean": null,
+        "trials": 100
+       },
+       "rerun: shared": {
+        "risk_mean": 0.040696,
+        "risk_q90": 0.04906666666666667,
+        "risk_max": 0.04906666666666667,
+        "violation": 0.0,
+        "review_mean": 0.22279466666666659,
+        "review_sd": 0.010918525256543467,
         "bound_mean": null,
         "fd_mass_mean": null,
         "trials": 100

@@ -412,7 +412,7 @@ fn bench_optimization_impact() {
             "Optimized graph should have <= total nodes"
         );
         assert!(
-            result.optimized_nodes <= live as usize,
+            result.optimized_nodes <= live,
             "Optimized graph should have at most {} live nodes, got {}",
             live,
             result.optimized_nodes
