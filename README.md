@@ -219,7 +219,14 @@ whether the decision matches the ground truth; only the first `false` of a run m
 For runs that are only labelled by their outcome, as with an agent that can reach its goal in
 several ways, leave `correct` out and add `"failed": true` to the line of a failed run:
 `{"steps": [...], "failed": true}`. The default `--rule min` charges the least confident
-decision and needs no label per step.
+decision and needs no label per step. With such runs, and with runs of which no decision is
+labelled wrong, the certificate also covers the processing that computes the result after
+each decision.
+
+After an edit, `--edited` must name every decision node that `anp verify --risk` reports as
+changed, removed ones included; `anp certify` refuses the repair otherwise. A step that can
+stop a run or send it elsewhere, such as a `conditional` or a node with several outgoing
+connections, counts as part of the decision before it.
 The example traces are real model outputs on CLINC150. The method and its evaluation are
 described in [`paper/`](paper/).
 

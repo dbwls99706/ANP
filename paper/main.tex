@@ -645,15 +645,21 @@ writes them back into the graph. Each decision node is fingerprinted by its conf
 without the thresholds, the decision nodes its ports lead to, and the processing nodes and
 connections through which it receives its input, back to the previous decisions: a change to a
 prompt template or a retrieval step changes the state the decision receives (A2), and so the
-runs through it. When runs are labelled by their outcome, the fingerprint also covers the
-processing after the node, up to the next decisions, since whether a run fails is decided
-there; old and fresh runs must then be labelled the same way. \texttt{anp verify -{}-risk}
+runs through it. Processing that can stop a run or send it elsewhere, such as a conditional
+or a node with several outgoing connections, decides the successor of the decision before it
+and is fingerprinted with that decision; when runs are labelled by their outcome, so is the
+processing that computes the result. A node fed from outside the decisions runs on every run
+and is fingerprinted with the decisions every run starts with. \texttt{anp verify -{}-risk}
 then fails a graph (i) whose thresholds, rounded
 down to the grid, have a certified bound above $\eps$, or (ii) in which a decision node's
 fingerprint differs from the certificate's, naming the nodes whose traffic must be relabelled;
-\texttt{anp certify -{}-fresh} performs the repair of Theorem~\ref{thm:recert}. Raising a
-threshold never invalidates the certificate, and neither does an edit to a sink, which only
-delivers the result, or, with a label per decision, to any other node that feeds no decision. A model behind an unchanged configuration, such as a hosted model
+\texttt{anp certify -{}-fresh} performs the repair of Theorem~\ref{thm:recert}, and refuses
+it unless every changed node is among the edited ones (a removed node counts as edited).
+Raising a threshold never invalidates the certificate, and neither does an edit to a sink,
+which only delivers the result, or, with a label per decision, to any other node that feeds
+no decision. The check assumes that processing with one outgoing connection passes every run
+on, and it treats runs of which no decision is labelled wrong as labelled by their outcome.
+A model behind an unchanged configuration, such as a hosted model
 behind an alias, can still change silently; the fingerprint cannot see that. The implementation
 is independent of the Python code used for the experiments and is tested against it on real
 traces.
