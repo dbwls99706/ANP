@@ -72,7 +72,8 @@ applies to a tool-using knowledge-graph agent without labels for its steps, and 
 language-model workflow it reports when no threshold is safe. Every certified method kept its
 violation rate below the nominal level. Uniformity costs a margin of order
 $\sqrt{\eps M\ln G/n}$ for $M$ thresholds on a grid of size $G$, which at a few thousand
-calibration runs is a few points of review against end-to-end calibration for one target.
+calibration runs is a few points of review against end-to-end calibration for one target,
+and more for targets near the least risk the workflow can reach.
 The method is implemented in an open-source runtime that checks certificates statically.
 \end{abstract}
 
@@ -222,7 +223,10 @@ Table~\ref{tab:properties} places these properties next to existing methods. We 
 plainly what the results do not show. Uniform certificates are not free: for a single fixed
 target, a shared threshold calibrated end to end~\citep{angelopoulos2021ltt} escalates a few
 points less than a certificate that remains valid under retuning when a few thousand
-calibration runs are available, and more than that when they are few. Edit-local repair saves
+calibration runs are available, and more than that when they are few or when the target is
+close to the least risk the workflow can reach; on one language-model workflow, Pareto
+testing~\citep{laufer2022pareto} certifies a 2\% target with about half of the runs
+escalated, where every uniform certificate escalates nearly all. Edit-local repair saves
 labels mainly for nodes that see little traffic. A certificate cannot repair a model: the
 token probabilities of a zero-shot language model are close to uninformative at one of our
 nodes, and there the honest outcome is a refusal. And the guarantees are for i.i.d.\
@@ -780,7 +784,8 @@ decisions, new branches near the root and edits to several nodes at once were no
 Each repair spends additional failure probability, so a long edit history eventually warrants
 a fresh certificate.
 \emph{Efficiency.} Uniform validity costs review at a fixed target relative to end-to-end
-testing (\S\ref{sec:exp-main}), and the grid and the union bound are simple rather than
+testing (\S\ref{sec:exp-main}), most near the least risk the workflow can reach
+(\S\ref{sec:exp-llm}), and the grid and the union bound are simple rather than
 optimal. The modules were chosen by us for each workflow (levels, roles); we report all three
 granularities rather than select one per workflow.
 

@@ -334,18 +334,19 @@ everything otherwise. The value of a certificate in this workflow is that it say
 \paragraph{Where certification is possible.} Without abstention LLM-2 errs on
 \FreeErrLlm\% of inputs, and on \LlmDefaultRiskL\% at the default threshold
 (Table~\ref{tab:main-llm} in the appendix). A 2\% target is again out of reach for a shared threshold---the
-strictest finite one leaves \LlmTopRiskL\%---and the certified methods escalate at least
-99\% of inputs. At
+strictest finite one leaves \LlmTopRiskL\%---but not for separate thresholds, which reach it
+on the population with \OracleNodeLTwo\% review. Pareto testing, which searches thresholds
+per node for this one target, certifies it with \RevLParetoTwo\% review on average; the
+shared threshold and the uniform certificates, whose margins exceed the little room that is
+left, escalate at least \RevLUnifTwo\% of inputs. At
 $\eps=5\%$ the picture matches the trained workflows. The end-to-end methods need
 \RevLSharedFive\% (shared threshold) and \RevLParetoFive\% (Pareto testing) review. LC
 certificates need \RevLLClevelFive\% per level and \RevLLCnodeFive\% per node, FE per node
 \RevLFEnodeFive\% and TF \RevLTFnodeFive\%; the first-error mass overstates the risk by a
 factor of \FdRatioL. Per-node selective calibration needs \RevLPerNodeFive\% review, and the
 plug-in certificate violates in \ViolLPlugFive\% of draws. The end-to-end uniform bound
-needs \RevLUnifFive\% review against \RevLLCnodeFive\% for LC per node under the same
-union; we attribute the gap to its coordinate-descent search stalling on the plateaus that
-saturated confidences create, whereas the knapsack over the separable surrogate is still
-solved exactly.
+needs \RevLUnifFive\% review, against \RevLLCnodeFive\% for LC per node under the same
+union.
 
 \paragraph{In-context examples.} Giving every node labelled examples from the training split
 (40 for \texttt{scope} and for \texttt{domain}, 75 for each \texttt{intent} node;
@@ -359,8 +360,8 @@ certified
 (Table~\ref{tab:main-llm-fs}): it needs \RevGSharedFive\% review with the shared end-to-end
 threshold, \RevGParetoFive\% with Pareto testing, \RevGLClevelFive\% with LC per level and
 \RevGLCnodeFive\% per node; FE per node needs \RevGFEnodeFive\%. On LLM-2-FS a 5\%
-certificate costs \RevFLClevelFive\% review per level, and a 2\% certificate, out of reach
-zero-shot, \RevFLCsharedTwo\% with a shared module and \RevFLClevelTwo\% per level, against
+certificate costs \RevFLClevelFive\% review per level, and a 2\% certificate, which zero-shot only Pareto testing obtained,
+\RevFLCsharedTwo\% with a shared module and \RevFLClevelTwo\% per level, against
 \RevFSharedTwo\% for the end-to-end shared threshold. Per-node selective calibration fails
 here as it did on CLINC150: on LLM-3-FS it exceeds $\eps=5\%$ in \ViolGPerNodeFive\% of
 draws and $\eps=10\%$ in \ViolGPerNodeTen\%. Over the four language-model workflows and all

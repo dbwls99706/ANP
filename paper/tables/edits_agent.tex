@@ -1,0 +1,13 @@
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+ & & & & \multicolumn{2}{c}{No repair} & \multicolumn{3}{c}{$n'=100$} & \multicolumn{3}{c}{$n'=1{,}000$} & \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}
+Workflow & Edit & Traffic & Error & risk & viol. & scratch & local & local & scratch & local & local & local \\
+ & & (\%) & (\%) & (\%) & (\%) & shared & shared & level & shared & shared & level & viol. \\
+\midrule
+WebQSP & answer step, newer LLM & 52 & 33.2$\to$32.8 & 7.4 & 0 & 63.0 & 70.4 & 100.0 & 51.7 & 55.8 & 59.0 & 0 \\
+WebQSP & last relation, newer LLM & 15 & 33.2$\to$33.3 & 7.0 & 0 & 64.7 & 58.6 & 63.1 & 52.9 & 54.7 & 54.9 & 0 \\
+CWQ & answer step, newer LLM & 44 & 72.2$\to$72.8 & 7.3 & 0 & 90.2 & 91.0 & 100.0 & 85.8 & 88.0 & 87.5 & 0 \\
+CWQ & last relation, newer LLM & 34 & 72.2$\to$72.2 & 7.1 & 0 & 89.6 & 88.3 & 97.8 & 85.0 & 87.1 & 85.9 & 0 \\
+\bottomrule
+\end{tabular}
