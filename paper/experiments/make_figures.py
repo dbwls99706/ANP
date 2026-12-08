@@ -33,6 +33,11 @@ MAIN_EDITS = {"clinc": ["leaf", "leaf_split"], "massive": ["leaf", "middle_overc
 
 def camel(kind):
     return "".join(part.capitalize() for part in kind.split("_"))
+
+
+# TeX macro names cannot hold digits: targets in percent are spelled out.
+PERCENT_NAME = {2: "Two", 4: "Four", 5: "Five", 6: "Six", 8: "Eight", 10: "Ten", 15: "Fifteen", 20: "Twenty",
+                25: "TwentyFive"}
 STYLE = {  # label, colour, linestyle, marker
     "global-e2e": ("Shared threshold, end-to-end", "#7f7f7f", "--", "s"),
     "e2e-pareto": ("End-to-end Pareto testing", "#000000", "-", "o"),
@@ -356,7 +361,14 @@ def numbers():
                 out[f"AnyViol{ds[name]}{mn}"] = pct(d[m]["any_violation"])
                 out[f"MaxPerEpsViol{ds[name]}{mn}"] = pct(max(d[m]["per_eps_violation"]))
                 for e, review in zip(d["eps"], d[m]["review"]):
-                    out[f"Posthoc{ds[name]}{mn}{round(100 * e)}"] = pct(review)
+                    out[f"Posthoc{ds[name]}{mn}{PERCENT_NAME[round(100 * e)]}"] = pct(review)
+        # Per-level certificate against a shared threshold at delta/5 per listed target.
+        gaps = [lv - li for d in post["data"].values()
+                for lv, li in zip(d["min-level"]["review"], d["global-e2e-listed"]["review"])]
+        out["PosthocLevelOverListedMax"] = pct(max(gaps))
+        out["PosthocListedOverLevelMax"] = pct(-min(gaps))
+        out["PosthocListedCostMax"] = pct(max(li - sh for d in post["data"].values()
+                                              for li, sh in zip(d["global-e2e-listed"]["review"], d["global-e2e"]["review"])))
         out["PosthocTrials"] = str(post["trials"])
     edits = load("edits")
     if edits:
@@ -512,7 +524,7 @@ def numbers():
                           ("e2e-pareto", "Pareto"), ("global-e2e-listed", "Listed")]:
                 out[f"AnyViol{tags[name]}{mn}"] = pct(d[m]["any_violation"])
                 for e, review in zip(d["eps"], d[m]["review"]):
-                    out[f"Posthoc{tags[name]}{mn}{round(100 * e)}"] = pct(review)
+                    out[f"Posthoc{tags[name]}{mn}{PERCENT_NAME[round(100 * e)]}"] = pct(review)
     edits = load("edits_agent")
     if edits:
         worst = 0.0

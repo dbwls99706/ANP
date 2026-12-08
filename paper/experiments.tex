@@ -195,10 +195,17 @@ by Corollary~\ref{cor:posthoc}: in \AnyViolCLClevel\% (CLINC150) and \AnyViolMLC
 (MASSIVE) of draws at least one of the five configurations violates its target. Re-running
 an end-to-end procedure for each target on the same data is not covered by its guarantee.
 For Pareto testing the simultaneous violation rates are \AnyViolCPareto\% and
-\AnyViolMPareto\%, two to three times its per-target rates and, on CLINC150, already at about
-the nominal $\delta$ with only five targets. For the shared threshold, whose candidates are nested, they
-stay at \AnyViolCShared\% and \AnyViolMShared\%. The uniform certificates pay for their
-coverage with the review gap of \S\ref{sec:exp-main} at every target.
+\AnyViolMPareto\%, against at most \MaxPerEpsViolCPareto\% and \MaxPerEpsViolMPareto\% for
+any single target; on CLINC150 five targets suffice to reach the nominal $\delta$. For the
+shared threshold, whose candidates are nested, they stay at \AnyViolCShared\% and
+\AnyViolMShared\%. When the targets are known in advance, splitting $\delta$ over them
+restores the guarantee: a shared threshold calibrated at $\delta/5$ for each target violated
+none of them in any draw. It needs \PosthocCListedTwo\% review at $\eps=2\%$ on CLINC150,
+against \PosthocCSharedTwo\% without the split and \PosthocCLClevelTwo\% for the LC
+certificate per level; over all targets and both workflows the LC certificate needs at most
+\PosthocLevelOverListedMax\ points more than this listed baseline, and up to
+\PosthocListedOverLevelMax\ points less. What the certificate adds is that the list need not
+be fixed: it covers any target, and any rule for choosing it, decided after calibration.
 
 \subsection{Edits}\label{sec:exp-edits}
 
@@ -275,7 +282,7 @@ than the shared threshold from scratch at every $n'$ (\EditCMiddleLocalSharedTho
 against \EditCMiddleScratchSharedThousand\% and \EditCRootLocalSharedThousand\% against
 \EditCRootScratchSharedThousand\% at $n'=1{,}000$): the fresh part of its bound is paid at
 level $\delta/3$ from $n'$ runs and weighted by a traffic share close to one. One module per
-level costs more than one shared module in every edit. No edit-local certificate violated its
+level never needed less review than one shared module. No edit-local certificate violated its
 target in any edit or at any $n'$; the shared threshold from scratch reached a violation rate
 of \EditMaxViolScratch\%, within its guarantee for the single target.
 
@@ -455,22 +462,25 @@ rates of \AnyViolWShared\% (shared threshold) and \AnyViolWPareto\% (Pareto test
 
 For the edits we move one decision to a newer model (\texttt{\LlmUpgrade}) and certify
 $\eps=\AgentEditEps\%$ (Figure~\ref{fig:edits-agent}). On WebQSP the last relation decision is
-reached by \EditShareWLate\% of the runs. After editing it, the edit-local certificate needs
-\EditWLateLocalHundred\% review with $m=100$ fresh labels and \EditWLateLocalTwoFifty\% with
-250, where recalibration from scratch escalates \EditWLateScratchHundred\% and
-\EditWLateScratchTwoFifty\% of the runs with Pareto testing and more with the LC certificate;
-with 1{,}000 labels edit-local and Pareto testing meet (\EditWLateLocalThousand\% and
-\EditWLateScratchThousand\%). The answer decision is reached by \EditShareWAnswer\% of the
-runs, and there locality does not pay: with 100 labels nothing is certified, and from 250
-labels on Pareto testing from scratch is as good or better (\EditWAnswerScratchFiveHundred\%
-against \EditWAnswerLocalFiveHundred\% at $m=500$). On CWQ the two decisions carry
-\EditShareQLate\% and \EditShareQAnswer\% of the runs and the target is close to what the
-agent supports at all; the edit-local certificate and Pareto testing from scratch are within
-three points of each other from 250 labels on. No edit-local certificate violated its target.
-This is the picture of \S\ref{sec:exp-edits}: locality is worth the traffic an edit leaves
-alone. An agent leaves less alone than a router does. Its late steps are reached by a large
-share of the runs, and an edit to a role, such as a new prompt for every relation decision,
-touches all of them.
+reached by \EditShareWLate\% of the runs. After editing it, the edit-local certificate with one
+shared module needs \EditWLateLocalSharedHundred\% review with $n'=100$ fresh labels, where a
+shared threshold recalibrated from scratch needs \EditWLateScratchSharedHundred\% and Pareto
+testing \EditWLateScratchHundred\%. From 250 labels on the shared threshold from scratch is
+within a point of the edit-local certificate or better, and with 1{,}000 labels Pareto testing
+needs least
+(\EditWLateScratchThousand\%, against \EditWLateScratchSharedThousand\% and
+\EditWLateLocalSharedThousand\% edit-local). The answer decision is reached by
+\EditShareWAnswer\% of the runs, and there locality does not pay at any label budget: with
+100 labels the edit-local certificate needs \EditWAnswerLocalSharedHundred\% review and the
+shared threshold from scratch \EditWAnswerScratchSharedHundred\%. On CWQ the two decisions
+carry \EditShareQLate\% and \EditShareQAnswer\% of the runs and the target is close to what
+the agent supports at all; the edit-local certificate with a shared module and the shared
+threshold from scratch are within three points of each other at every label budget.
+No edit-local certificate violated its target, and the unrepaired thresholds stayed valid
+after both edits. This is the picture of \S\ref{sec:exp-edits}: locality is worth the
+traffic an edit leaves alone. An agent leaves less alone than a router does. Its late steps
+are reached by a large share of the runs, and an edit to a role, such as a new prompt for
+every relation decision, touches all of them.
 
 
 \begin{figure}[t]
@@ -487,7 +497,9 @@ The experiments suggest a division of labour. For a workflow that is frozen and 
 target, a shared threshold calibrated end to end is the baseline to beat: it is simple, needs
 the least review in most of our settings, and needs much less than any uniform certificate
 when calibration data are scarce. If several targets are known in advance, testing it at
-$\delta$ divided by their number keeps the guarantee for all of them. A certificate is worth
+$\delta$ divided by their number keeps the guarantee for all of them, at the cost of about a
+point of review in our experiments and up to \PosthocListedCostMax\ points at the strictest
+target. A certificate is worth
 its margin when thresholds or targets will be chosen later, or when the workflow will be
 edited. It should then charge the least confident node, since first-error charging pays for
 every error that the workflow catches downstream, and use coarse modules, shared or per
